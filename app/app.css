@@ -42,9 +42,8 @@ label.c{display:flex;gap:10px;align-items:center;min-height:36px;cursor:pointer}
 .nav button:hover{background:var(--deep2)} .nav button.on{background:#fff;color:#15323a}
 .side .who{margin-top:auto;padding:12px;font-size:14px;color:#a9c2c7} .side .who b{color:#fff;display:block}
 .side .who button{color:#fff;text-decoration:underline;min-height:32px}
-.main{display:flex;flex-direction:column;padding:26px 28px 0} .main>.page{flex:1;max-width:1240px;width:100%;margin:0 auto}
+.main{display:flex;flex-direction:column;padding:26px 28px 32px} .main>.page{flex:1;max-width:1240px;width:100%;margin:0 auto}
 .head{display:flex;gap:12px 16px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
-footer.by{text-align:center;padding:30px 0 20px;font-size:14px;color:var(--mute)} footer.by span{color:#e02424}
 
 /* tira de semanas */
 .strip{display:flex;gap:8px;overflow-x:auto;padding:4px 4px 12px;margin:0 -4px 14px;scrollbar-width:thin}
@@ -94,10 +93,13 @@ button.it:hover{background:var(--accbg)} .it b{font-weight:650} .it small{displa
 .cand{display:flex;gap:12px;align-items:center;width:calc(100% + 20px);margin:0 -10px;padding:9px 10px;border-radius:10px;text-align:left;min-height:52px} .cand:hover{background:var(--accbg)}
 .cand .ago{margin-left:auto;text-align:right;font-weight:650;font-size:15px;white-space:nowrap} .cand .ago small{display:block;font-weight:450;color:var(--mute);font-size:13px} .cand small.w{color:var(--warn)} .cand small{display:block;font-size:13.5px}
 .cand.on{box-shadow:inset 0 0 0 2px var(--acc)}
+.side .who .ver{margin-top:10px;font-size:13px}
+.topts:not(:empty){margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:4px 14px} .topts .cand b{min-width:34px} .topts p{padding:8px 0}
+.btn[aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:#fff}
 .stack{display:grid;gap:14px} fieldset{border:0;padding:0;margin:0} legend{font-weight:700;padding:0;margin-bottom:4px}
 .checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0 14px}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,90px);background:#0c1d22;color:#fff;padding:12px 18px;border-radius:12px;z-index:90;opacity:0;transition:.2s;max-width:92vw;visibility:hidden;display:flex;gap:16px} #toast.on{transform:translate(-50%,0);opacity:1;visibility:visible} #toast button{color:var(--sun);font-weight:700}
-.login{min-height:100dvh;display:grid;place-items:center;background:var(--deep);padding:20px} .login form{background:var(--card);border-radius:20px;padding:30px;width:min(400px,100%);display:grid;gap:16px} .login img{width:60px;border-radius:15px} .login footer.by{padding:4px 0 0}
+.login{min-height:100dvh;display:grid;place-items:center;background:var(--deep);padding:20px} .login form{background:var(--card);border-radius:20px;padding:30px;width:min(400px,100%);display:grid;gap:16px} .login img{width:60px;border-radius:15px}
 .err{color:var(--bad);background:var(--badbg);padding:10px 14px;border-radius:10px}.err:empty{display:none}
 
 /* hojas para imprimir */
@@ -120,5 +122,5 @@ button.it:hover{background:var(--accbg)} .it b{font-weight:650} .it small{displa
 @media (max-width:430px){.ln{grid-template-columns:1fr} .ln.k{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{
-  @page{margin:12mm} body{background:#fff} .side,.bottom,.noprint,#toast,#layer,.head{display:none!important} .shell{display:block} .main{padding:0;min-height:0} .sheet{border:0;padding:0;max-width:none;overflow:visible;font-size:12px;line-height:1.25} .sheet td,.sheet th{padding:2.2px 6px} .sheet h2{font-size:18px} .sheet h3{font-size:14px} .sheet .week{margin-bottom:16px} .sheet .sec{font-size:12px;padding:2px 8px} .slips{grid-template-columns:1fr 1fr} footer.by{padding:8px 0;font-size:11px}
+  @page{margin:12mm} body{background:#fff} .side,.bottom,.noprint,#toast,#layer,.head{display:none!important} .shell{display:block} .main{padding:0;min-height:0} .sheet{border:0;padding:0;max-width:none;overflow:visible;font-size:12px;line-height:1.25} .sheet td,.sheet th{padding:2.2px 6px} .sheet h2{font-size:18px} .sheet h3{font-size:14px} .sheet .week{margin-bottom:16px} .sheet .sec{font-size:12px;padding:2px 8px} .slips{grid-template-columns:1fr 1fr}
 }

@@ -63,4 +63,4 @@ button,a.b{display:block;width:100%;margin-top:18px;background:#0f6b75;color:#ff
     <button>Instalar</button>
   </form>
 <?php endif; ?>
-<p style="text-align:center;margin:22px 0 0">Diseñado con <span style="color:#e02424">❤</span> por <a href="https://www.axti.mx" style="color:#0f6b75">AXTI Sistemas</a></p></div></body></html>
+</div></body></html>

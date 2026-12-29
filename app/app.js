@@ -3,7 +3,7 @@
 //  JW Programas — interfaz
 //  Datos: S.srv = lo confirmado por el servidor; S.docs = eso + cambios pendientes de guardar.
 // ============================================================
-const APP_V = '0.1.0';
+const APP_V = '0.2.0';
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -47,7 +47,7 @@ const QUAL = { // [nombre, columna de NWS, área]
   svc: ['Dirigir salida al servicio', 'UseForConductFSGroups', 'svc'], mnt: ['Mantenimiento', 'UseForMaintenance', 'cln'] };
 const PRIV = { a: 'Anciano', s: 'Siervo ministerial', p: 'Publicador', n: 'Publicador no bautizado', e: 'Estudiante' };
 const WTYPE = { '': 'Normal', co: 'Visita del superintendente', asm: 'Asamblea (sin reuniones)', mem: 'Conmemoración' };
-const DEF = { cong: '', midDay: 3, midTime: '19:30', wkdDay: 6, wkdTime: '10:00', aux: false, co: '', dutyWeek: false,
+const DEF = { cong: '', midDay: 3, midTime: '19:30', wkdDay: 6, wkdTime: '10:00', aux: false, co: '', dutyWeek: false, hospBy: 'p',
   duties: [{ id: 'aco', name: 'Acomodador', n: 2 }, { id: 'ent', name: 'Entrada', n: 1 }, { id: 'aud', name: 'Audio', n: 1 }, { id: 'vid', name: 'Video', n: 1 }, { id: 'pla', name: 'Plataforma', n: 1 }, { id: 'mic', name: 'Micrófono', n: 2 }],
   svc: [{ id: 's1', day: 5, time: '09:30', place: 'Salón del Reino' }], tasks: [] };
 const cfg = () => ({ ...DEF, ...(D('cfg', 'main') || {}) });
@@ -120,6 +120,11 @@ function blank(kind, id) {
 const W = (k, w) => D(k, w) || blank(k, w);
 function meets(w, mt) { const k = D('wk', w) || {}; if (k.type === 'asm') return false; return k[mt + 'Day'] !== 'no'; }
 function mdate(w, mt) { const k = D('wk', w) || {}, v = k[mt + 'Day']; return add(w, v === undefined || v === '' || v === 'no' ? +cfg()[mt + 'Day'] : +v); }
+// Hospitalidad: personas o grupos según Ajustes; lo ya asignado de la otra forma se respeta hasta que se quite
+const hospG = w => { const d = D('wkd', w) || {}; return d.hospg?.length ? true : d.hosp ? false : cfg().hospBy === 'g'; };
+const gnames = L => (L || []).map(g => D('grp', g)?.name).filter(Boolean).join(', ');
+const coName = () => cfg().co || 'Superintendente de circuito';
+const outDate = (w, o) => o.day === undefined || o.day === '' ? mdate(w, 'wkd') : add(w, +o.day);
 const isCO = w => D('wk', w)?.type === 'co';
 function getP(d, p) { const [a, b, c] = p.split('/'), L = { p: 'parts', i: 'items', t: 'tasks', o: 'out' }[a]; if (c) return (L ? d[L]?.find(x => x.id === b) : d[a]?.[b])?.[c]; return b ? d[a]?.[b] : d[a]; }
 function setP(d, p, v) {
@@ -143,9 +148,9 @@ function slots(w) { // todos los espacios de una semana: {kind,path,label,q,date
   if (meets(w, 'wkd')) {
     const d = W('wkd', w), dt = mdate(w, 'wkd'), P = (p, l, q) => put('wkd', p, l, q, 'wkd', dt, d);
     P('chair', 'Presidente', 'wchair'); if (d.mode !== 'v' && !isCO(w)) P('speaker', 'Discurso público', 'talk');
-    P('wtc', 'Conductor de La Atalaya', 'wtc'); if (!isCO(w)) P('wtr', 'Lector de La Atalaya', 'wtr'); P('pray2', 'Oración final', 'pray');
-    if (d.mode === 'v') P('hosp', 'Hospitalidad', 'hosp');
-    for (const o of d.out || []) P(`o/${o.id}/who`, 'Discurso en ' + (o.cong || 'otra congregación'), 'out');
+    P('wtc', 'Conductor de La Atalaya', 'wtc'); if (!isCO(w)) P('wtr', 'Lector de La Atalaya', 'wtr'); P('pray2', 'Oración final', 'pray'); if (isCO(w) && !d.pray2) out[out.length - 1].def = coName(); // en la visita ora el superintendente, salvo que se elija a otro
+    if (d.mode === 'v' && !isCO(w) && !hospG(w)) P('hosp', 'Hospitalidad', 'hosp');
+    for (const o of d.out || []) put('wkd', `o/${o.id}/who`, 'Discurso en ' + (o.cong || 'otra congregación'), 'out', 'wkd', outDate(w, o), d);
   }
   const du = W('dut', w);
   for (const m of c.dutyWeek ? ['w'] : ['mid', 'wkd']) {
@@ -158,8 +163,8 @@ function slots(w) { // todos los espacios de una semana: {kind,path,label,q,date
 }
 function progress(w) { // [llenos, total] por área
   const r = {}; for (const k in AREAS) r[k] = [0, 0];
-  for (const s of slots(w)) { r[s.kind][1]++; if (s.pid) r[s.kind][0]++; }
-  if (meets(w, 'wkd') && D('wkd', w)?.mode === 'v') { r.wkd[1]++; if (D('wkd', w).vname) r.wkd[0]++; }
+  for (const s of slots(w)) { r[s.kind][1]++; if (s.pid || s.def) r[s.kind][0]++; }
+  if (meets(w, 'wkd') && D('wkd', w)?.mode === 'v' && !isCO(w)) { const d = D('wkd', w); r.wkd[1]++; if (d.vname) r.wkd[0]++; if (hospG(w)) { r.wkd[1]++; if (d.hospg?.length) r.wkd[0]++; } }
   if (all('grp').length) { r.cln[1]++; if (W('cln', w).g?.length) r.cln[0]++; }
   return r;
 }
@@ -203,7 +208,7 @@ function autofill(weeks, kinds) {
   const ix = buildIndex(), picks = []; let empty = 0, noprog = 0;
   for (const w of weeks) {
     if (kinds.includes('mid') && meets(w, 'mid') && !D('mid', w)) noprog++;
-    const L = slots(w).filter(s => !s.pid && kinds.includes(s.kind) && can(s.kind) && !['talk', 'out'].includes(s.q) && !(s.kind === 'mid' && !D('mid', w)));
+    const L = slots(w).filter(s => !s.pid && !s.def && kinds.includes(s.kind) && can(s.kind) && !['talk', 'out'].includes(s.q) && !(s.kind === 'mid' && !D('mid', w)));
     const cnt = {}; for (const s of L) cnt[s.q] ??= eligible(s.q).length;
     // Primero lo que menos personas pueden hacer; los ayudantes después de su estudiante
     L.sort((a, b) => (a.q === 'as') - (b.q === 'as') || cnt[a.q] - cnt[b.q]);
@@ -215,12 +220,13 @@ function autofill(weeks, kinds) {
       if (!best) { empty++; continue; }
       s.pid = best.p.id; got[s.path] = s.pid; note(ix, s); picks.push({ kind: s.kind, id: s.id, path: s.path, pid: s.pid });
     }
-    if (kinds.includes('cln') && can('cln') && all('grp').length && !W('cln', w).g?.length) {
-      const gs = all('grp').sort((a, b) => cmp(a.name, b.name)); let last = {};
-      for (const [k, d] of Object.entries(S.docs.cln || {})) for (const g of d.g || []) if (k < w && k > (last[g] || '')) last[g] = k;
-      for (const p of picks) if (p.path === 'g' && p.id < w) last[p.pid[0]] = p.id;
-      const g = gs.sort((a, b) => (last[a.id] || '').localeCompare(last[b.id] || ''))[0]; picks.push({ kind: 'cln', id: w, path: 'g', pid: [g.id] });
-    }
+    const turn = (kind, path) => { // siguiente grupo en turno: el que lleva más tiempo sin tocarle
+      const last = {}; for (const [k, d] of Object.entries(S.docs[kind] || {})) for (const g of d[path] || []) if (k < w && k > (last[g] || '')) last[g] = k;
+      for (const p of picks) if (p.kind === kind && p.path === path && p.id < w) last[p.pid[0]] = p.id;
+      const g = all('grp').sort((a, b) => (last[a.id] || '').localeCompare(last[b.id] || '') || cmp(a.name, b.name))[0]; if (g) picks.push({ kind, id: w, path, pid: [g.id] });
+    };
+    if (kinds.includes('cln') && can('cln') && !W('cln', w).g?.length) turn('cln', 'g');
+    if (kinds.includes('wkd') && can('wkd') && meets(w, 'wkd') && !isCO(w) && D('wkd', w)?.mode === 'v' && hospG(w) && !D('wkd', w).hospg?.length) turn('wkd', 'hospg');
   }
   const notes = [empty ? `${empty} quedaron vacíos por falta de personas disponibles` : '', noprog ? `${noprog} semana(s) de entre semana sin programa cargado` : ''].filter(Boolean).join('; ');
   if (!picks.length) return toast(notes ? 'Nada que asignar: ' + notes + '.' : 'No había espacios vacíos.');
@@ -238,7 +244,6 @@ function panel(title, sub, body, foot = '', wide = false) {
 }
 function close() { $('#layer').innerHTML = ''; if (back) { $(`[data-k="${CSS.escape(back)}"]`)?.focus({ preventScroll: true }); back = null; } }
 let yes = null; function ask(t, sub, label, fn) { yes = fn; panel(t, '', `<p>${h(sub)}</p>`, `<button class="btn d" data-a="yes">${h(label)}</button><button class="btn" data-a="close">Cancelar</button>`); }
-const by = '<footer class="by">Diseñado con <span aria-label="amor">❤</span> por <a href="https://www.axti.mx" target="_blank" rel="noopener">AXTI Sistemas</a></footer>';
 const NAV = [['semana', 'Semana'], ['personas', 'Personas'], ['avisos', 'Avisos'], ['discursos', 'Discursos'], ['imprimir', 'Imprimir'], ['ajustes', 'Ajustes']];
 const opts = (o, v) => Object.entries(o).map(([k, n]) => `<option value="${h(k)}" ${String(v ?? '') === k ? 'selected' : ''}>${h(n)}</option>`).join('');
 const fld = (l, n, v, t = 'text', x = '') => `<label class="f"><span>${l}</span><input name="${n}" type="${t}" value="${h(v)}" ${x}></label>`;
@@ -246,9 +251,9 @@ const chk = (l, n, v, on) => `<label class="c"><input type="checkbox" name="${n}
 
 function render() {
   const app = $('#app'), sx = $('.strip')?.scrollLeft;
-  if (!S.user) { $('#layer').innerHTML = ''; app.innerHTML = `<div class="login"><form data-f="login"><img src="${window.JWP_ICON || 'icons/icon-192.png'}" alt=""><div><h1>JW Programas</h1><p class="mute">Programación de la congregación</p></div>${fld('Usuario', 'username', '', 'text', 'autocomplete="username" autocapitalize="none" required')}${fld('Contraseña', 'password', '', 'password', 'autocomplete="current-password" required')}<p class="err" role="alert"></p><button class="btn p">Entrar</button>${by}</form></div>`; return; }
+  if (!S.user) { $('#layer').innerHTML = ''; app.innerHTML = `<div class="login"><form data-f="login"><img src="${window.JWP_ICON || 'icons/icon-192.png'}" alt=""><div><h1>JW Programas</h1><p class="mute">Programación de la congregación</p></div>${fld('Usuario', 'username', '', 'text', 'autocomplete="username" autocapitalize="none" required')}${fld('Contraseña', 'password', '', 'password', 'autocomplete="current-password" required')}<p class="err" role="alert"></p><button class="btn p">Entrar</button></form></div>`; return; }
   const nav = cls => NAV.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-a="go" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${ico(k)}<span>${n}</span></button>`).join('');
-  app.innerHTML = `<div class="shell"><aside class="side"><div class="brand"><img src="${window.JWP_ICON || 'icons/icon-192.png'}" alt="">JW Programas</div><nav class="nav" aria-label="Principal">${nav()}</nav><div class="who"><b>${h(S.user.name)}</b>${S.user.admin ? 'Administrador' : 'Encargado'}<br><button data-a="logout">Cerrar sesión</button></div></aside><main class="main"><div class="page">${V[S.view]()}</div>${by}</main></div><nav class="bottom" aria-label="Principal">${nav()}</nav>`;
+  app.innerHTML = `<div class="shell"><aside class="side"><div class="brand"><img src="${window.JWP_ICON || 'icons/icon-192.png'}" alt="">JW Programas</div><nav class="nav" aria-label="Principal">${nav()}</nav><div class="who"><b>${h(S.user.name)}</b>${S.user.admin ? 'Administrador' : 'Encargado'}<br><button data-a="logout">Cerrar sesión</button><div class="ver">Versión ${APP_V}</div></div></aside><main class="main"><div class="page">${V[S.view]()}</div></main></div><nav class="bottom" aria-label="Principal">${nav()}</nav>`;
   if (sx) $('.strip') && ($('.strip').scrollLeft = sx);
 }
 
@@ -262,7 +267,7 @@ const strip = () => {
 const weekHead = (extra = '') => `<div class="head"><h1 class="grow">${h(wlabel(S.week, true))}</h1><div class="row"><button class="btn" data-a="mv" data-n="-7" aria-label="Semana anterior">${ico('izq')}</button><button class="btn" data-a="mv" data-n="0">Hoy</button><button class="btn" data-a="mv" data-n="7" aria-label="Semana siguiente">${ico('der')}</button>${extra}</div></div>`;
 function slotBtn(s) {
   const w = s.pid ? warns(s.pid, s) : [], ed = can(s.kind);
-  return `<button class="slot ${s.pid ? (w.length ? 'w' : '') : 'e'}" data-a="slot" data-k="${h(s.kind + '|' + s.path)}" ${ed ? '' : 'disabled'} title="${h(w.join('. '))}" aria-label="${h(s.label + ': ' + (s.pid ? pname(s.pid) : 'sin asignar') + (w.length ? '. Revisar: ' + w.join('. ') : ''))}"><span>${s.pid ? h(pname(s.pid)) : ed ? 'Asignar' : 'Sin asignar'}</span>${w.length ? ico('ojo') : ''}</button>`;
+  return `<button class="slot ${s.pid ? (w.length ? 'w' : '') : s.def ? '' : 'e'}" data-a="slot" data-k="${h(s.kind + '|' + s.path)}" ${ed ? '' : 'disabled'} title="${h(w.join('. '))}" aria-label="${h(s.label + ': ' + (s.pid ? pname(s.pid) : s.def || 'sin asignar') + (w.length ? '. Revisar: ' + w.join('. ') : ''))}"><span>${s.pid ? h(pname(s.pid)) : s.def ? h(s.def) : ed ? 'Asignar' : 'Sin asignar'}</span>${w.length ? ico('ojo') : ''}</button>`;
 }
 V.semana = () => {
   const w = S.week, L = slots(w), by = {}, k = D('wk', w) || {}; for (const s of L) by[s.kind + '|' + s.path] = s;
@@ -287,16 +292,16 @@ V.semana = () => {
   else {
     const d = W('wkd', w), tt = d.no || d.title ? `${d.no ? 'Núm. ' + h(d.no) : ''} ${h(d.title || D('talk', d.no)?.title || '')}` : 'Sin tema todavía';
     wk = ln('Presidente', '', B('wkd', 'chair')) + ln('Discurso público', tt, isCO(w) ? `<div class="slot"><span>${h(c.co || 'Superintendente de circuito')}</span></div>` : d.mode === 'v' ? `<button class="slot ${d.vname ? '' : 'e'}" data-a="wkd" data-k="v" ${can('wkd') ? '' : 'disabled'}><span>${h(d.vname || 'Orador visitante')} <small>${h(d.vcong || '')}</small></span></button>` : B('wkd', 'speaker'))
-      + ln('Conductor de La Atalaya', '', B('wkd', 'wtc')) + (isCO(w) ? '' : ln('Lector de La Atalaya', '', B('wkd', 'wtr'))) + ln('Oración final', '', B('wkd', 'pray2')) + (d.mode === 'v' ? ln('Hospitalidad', '', B('wkd', 'hosp')) : '')
-      + (d.out || []).map(o => ln('Sale a ' + h(o.cong || 'otra congregación'), o.no ? 'Discurso núm. ' + h(o.no) : '', B('wkd', `o/${o.id}/who`))).join('');
+      + ln('Conductor de La Atalaya', '', B('wkd', 'wtc')) + (isCO(w) ? '' : ln('Lector de La Atalaya', '', B('wkd', 'wtr'))) + ln('Oración final', '', B('wkd', 'pray2')) + (d.mode === 'v' && !isCO(w) ? ln('Hospitalidad', '', hospG(w) ? `<button class="slot ${gnames(d.hospg) ? '' : 'e'}" data-a="hospg" data-k="hg" ${can('wkd') ? '' : 'disabled'}><span>${h(gnames(d.hospg) || 'Elegir grupo')}</span></button>` : B('wkd', 'hosp')) : '')
+      + (d.out || []).map(o => ln('Sale a ' + h(o.cong || 'otra congregación'), h([dlong(outDate(w, o)) + (o.time ? ', ' + o.time : ''), o.no ? 'núm. ' + o.no : ''].filter(Boolean).join(' · ')), B('wkd', `o/${o.id}/who`))).join('');
   }
   // Tareas
   const ms = c.dutyWeek ? [['w', 'Toda la semana']] : [['mid', 'Entre semana'], ['wkd', 'Fin de semana']].filter(m => meets(w, m[0]));
   let du = ''; for (const [m, n] of ms) { const X = c.duties.map(t => { const b = [...Array(t.n)].map((_, i) => B('dut', `${m}/${t.id}${i}`)).join(''); return b ? ln(h(t.name), '', b) : ''; }).join(''); if (X) du += (ms.length > 1 ? `<h3 class="sec" style="--c:var(--deep2);color:#fff">${n}, ${dm(mdate(w, m))}</h3>` : '') + X; }
   // Predicación, limpieza
   const sv = W('svc', w), its = [...(sv.items || [])].sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
-  const cl = W('cln', w), gs = (cl.g || []).map(g => D('grp', g)?.name).filter(Boolean);
-  const cln = (all('grp').length ? ln('Limpieza del Salón', '', `<button class="slot ${gs.length ? '' : 'e'}" data-a="clng" data-k="g" ${can('cln') ? '' : 'disabled'}><span>${h(gs.join(', ') || 'Elegir grupo')}</span></button>`) : `<p class="empty">Da de alta los grupos en Ajustes para rotar la limpieza.</p>`)
+  const cl = W('cln', w), gs = gnames(cl.g);
+  const cln = (all('grp').length ? ln('Limpieza del Salón', '', `<button class="slot ${gs ? '' : 'e'}" data-a="clng" data-k="g" ${can('cln') ? '' : 'disabled'}><span>${h(gs || 'Elegir grupo')}</span></button>`) : `<p class="empty">Da de alta los grupos en Ajustes para rotar la limpieza.</p>`)
     + (cl.tasks || []).map(t => ln(`<label class="c"><input type="checkbox" data-c="task" data-id="${h(t.id)}" ${t.done ? 'checked' : ''} ${can('cln') ? '' : 'disabled'}><span>${h(t.title)}</span></label>`, '', B('cln', `t/${t.id}/who`))).join('');
   const eb = (a, t) => `<button class="btn s" data-a="${a}">${t}</button>`;
   return weekHead(`${can('mid') || can('wkd') ? '<button class="btn" data-a="wtype">Tipo de semana</button>' : ''}${S.user.admin || S.user.perms.some(p => AREAS[p]) ? '<button class="btn p" data-a="fill">Completar</button>' : ''}`)
@@ -355,13 +360,29 @@ function parseMid(txt) { // texto copiado de la Guía de actividades
   r.parts.forEach(x => delete x.ok); return r;
 }
 const svcRow = i => `<div data-id="${h(i.id)}"><select name="day" aria-label="Día" style="flex:1 1 120px">${opts(Object.fromEntries(DIAS.map((d, n) => [n, d])), i.day)}</select><input name="time" type="time" value="${h(i.time)}" aria-label="Hora" style="flex:0 1 130px"><button type="button" class="btn s d" data-a="rm">Quitar</button><input name="place" value="${h(i.place)}" placeholder="Lugar o liga" aria-label="Lugar" style="flex:1 1 100%"></div>`;
-const outRow = o => `<div data-id="${h(o.id)}"><input name="cong" value="${h(o.cong)}" placeholder="Congregación" aria-label="Congregación" style="flex:1 1 180px"><input name="no" type="number" value="${h(o.no)}" placeholder="Núm." aria-label="Número de discurso" style="width:92px"><button type="button" class="btn s d" data-a="rm">Quitar</button></div>`;
+function outGuess(o) { // si el día y la hora venían escritos entre paréntesis en la congregación, los separa
+  const m = !o.time && String(o.cong || '').match(/^(.*?)\s*\(([^)]*)\)\s*$/), t = m && norm(m[2]), hr = t && t.match(/(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s*m|p\.?\s*m)?/); if (!hr || !/sab|dom/.test(t) || +hr[1] > 23) return o;
+  let H = +hr[1]; if (/^p/.test(hr[3] || '') && H < 12) H += 12; if (/^a/.test(hr[3] || '') && H === 12) H = 0;
+  return { ...o, cong: m[1], day: /sab/.test(t) ? 5 : 6, time: String(H).padStart(2, '0') + ':' + (hr[2] || '00') };
+}
+const outRow = x => { const o = outGuess(x); return `<div data-id="${h(o.id)}"><input name="cong" value="${h(o.cong)}" placeholder="Congregación" aria-label="Congregación" style="flex:1 1 100%"><select name="day" aria-label="Día" style="flex:1 1 118px">${opts({ 5: 'Sábado', 6: 'Domingo' }, o.day ?? cfg().wkdDay)}</select><input name="time" type="time" value="${h(o.time)}" aria-label="Hora de la reunión" style="flex:1 1 118px"><input name="ono" type="number" value="${h(o.no)}" placeholder="Núm." aria-label="Número de discurso" style="flex:0 1 84px"><button type="button" class="btn s d" data-a="rm">Quitar</button></div>`; };
+const talkOf = t => Object.entries(S.docs.talk || {}).find(([, d]) => norm(d.title) === norm(t))?.[0];
 function wkdPanel() {
-  const d = W('wkd', S.week), v = d.mode === 'v';
-  panel('Discurso público', dlong(mdate(S.week, 'wkd')), `<form data-f="wkd" id="fw" class="stack"><div class="row" style="flex-wrap:nowrap;align-items:end">${fld('Número', 'no', d.no, 'number', 'min="1" style="width:100px" data-i="talkno"')}<div class="grow">${fld('Tema', 'title', d.title || D('talk', d.no)?.title)}</div></div><p class="mute sm" id="tlast">${talkLast(d.no)}</p>
+  const d = W('wkd', S.week), v = d.mode === 'v', title = d.title || D('talk', d.no)?.title || '', cu = !!(d.no || title) && !(D('talk', d.no) && norm(D('talk', d.no).title) === norm(title));
+  panel('Discurso público', dlong(mdate(S.week, 'wkd')), `<form data-f="wkd" id="fw" class="stack" autocomplete="off"><div><div class="row" style="flex-wrap:nowrap;align-items:end">${fld('Número', 'no', d.no, 'number', 'min="1" style="width:100px" data-i="talkno"')}<div class="grow">${fld('Tema', 'title', title, 'text', 'data-i="talkt"')}</div></div><div id="topts" class="topts"></div><p class="mute sm" id="tlast" style="margin:8px 0"></p><button type="button" class="btn s" data-a="tcust" id="tcu" aria-pressed="${cu}">Personalizado</button></div>
     <fieldset><legend>Orador</legend><label class="c"><input type="radio" name="mode" value="l" ${v ? '' : 'checked'}>De la congregación</label><label class="c"><input type="radio" name="mode" value="v" ${v ? 'checked' : ''}>Visitante</label></fieldset>
     <div class="grid2" id="vis" ${v ? '' : 'hidden'}>${fld('Nombre del visitante', 'vname', d.vname)}${fld('Congregación', 'vcong', d.vcong)}${fld('Teléfono', 'vtel', d.vtel, 'tel')}</div>
-    <fieldset><legend>Oradores que salen este fin de semana</legend><div class="edit" id="outs">${(d.out || []).map(outRow).join('')}</div><button type="button" class="btn s" data-a="addout">Agregar salida</button></fieldset></form>`, '<button class="btn p" form="fw">Guardar</button>');
+    <fieldset><legend>Oradores que salen este fin de semana</legend><p class="mute sm">Pon el día y la hora de la reunión de la congregación a la que van.</p><div class="edit" id="outs">${(d.out || []).map(outRow).join('')}</div><button type="button" class="btn s" data-a="addout">Agregar salida</button></fieldset></form>`, '<button class="btn p" form="fw">Guardar</button>');
+  talkMsg();
+}
+const isCust = () => $('#tcu').getAttribute('aria-pressed') === 'true';
+function talkMsg() { // ayuda debajo de número y tema
+  const f = $('#fw'), no = f.no.value, t = f.title.value.trim(), cu = isCust(); f.title.placeholder = cu ? 'Escribe el tema' : 'Escribe para buscar en tu lista';
+  $('#tlast').textContent = cu ? 'Personalizado: escribe el tema libremente; el número es opcional.' : !Object.keys(S.docs.talk || {}).length ? 'Tu lista de temas está vacía. Agrégala en Discursos o usa Personalizado.' : no && !D('talk', no) ? 'Ese número no está en tu lista. Usa Personalizado para capturarlo.' : no ? talkLast(no) : t ? 'Elige un tema de la lista.' : '';
+}
+function talkOpts(q) {
+  const T = talkDates(), n = norm(q).split(/\s+/).filter(Boolean), L = n.length ? Object.entries(S.docs.talk || {}).filter(([, d]) => n.every(w => norm(d.title).includes(w))).sort((a, b) => a[0] - b[0]) : [];
+  $('#topts').innerHTML = L.slice(0, 8).map(([no, d]) => { const l = (T[no] || []).filter(w => w !== S.week).pop(); return `<button type="button" class="cand" data-a="tpick" data-no="${h(no)}"><b>${h(no)}</b><span>${h(d.title)}</span><span class="ago"><small>${l ? dm(l) + ' ' + l.slice(0, 4) : 'Sin registro'}</small></span></button>`; }).join('') + (L.length > 8 ? `<p class="mute sm">Hay ${L.length - 8} más; sigue escribiendo.</p>` : n.length && !L.length ? '<p class="mute sm">Ningún tema de tu lista coincide.</p>' : '');
 }
 const talkDates = () => { const m = {}; for (const [w, d] of Object.entries(S.docs.wkd || {})) if (d.no) (m[d.no] ??= []).push(w); for (const k in m) m[k].sort(); return m; };
 const talkLast = no => { if (!no) return ''; const L = (talkDates()[no] || []).filter(w => w !== S.week); return L.length ? 'Este discurso también está el ' + L.slice(-3).map(w => dm(w) + ' ' + w.slice(0, 4)).join(', ') + '.' : 'No aparece en otra fecha registrada.'; };
@@ -424,8 +445,8 @@ function importNws() {
 function notices(w) {
   const m = {}; for (const s of slots(w)) if (s.pid && person(s.pid)) (m[s.pid] ??= []).push(s);
   return Object.entries(m).map(([pid, L]) => {
-    const p = person(pid), c = cfg(), lines = L.map(s => { const st = partner(s), i = s.kind === 'svc' && W('svc', w).items.find(x => s.path.includes('/' + x.id + '/')), x = s.kind === 'mid' && W('mid', w).parts.find(x => s.path.startsWith('p/' + x.id + '/')), hp = x && PT[x.t][0] === 'M' && /a2?$/.test(s.path) && getP(W('mid', w), s.path.replace(/a(2?)$/, 'b$1'));
-      return '• ' + (s.mt === 'w' ? 'toda la semana' : s.kind === 'cln' ? 'semana del ' + wlabel(w) : dlong(s.date) + (i ? ', ' + i.time + (i.place ? ', ' + i.place : '') : '')) + ': ' + s.label + (x?.note ? ` (${x.note})` : '') + (st ? ', con ' + pname(st) : hp ? ', con ' + pname(hp) + ' de ayudante' : '') + (s.path === 'speaker' && W('wkd', w).no ? ', núm. ' + W('wkd', w).no : ''); });
+    const p = person(pid), c = cfg(), lines = L.map(s => { const st = partner(s), o = s.q === 'out' && W('wkd', w).out.find(x => s.path.includes('/' + x.id + '/')), i = s.kind === 'svc' && W('svc', w).items.find(x => s.path.includes('/' + x.id + '/')), x = s.kind === 'mid' && W('mid', w).parts.find(x => s.path.startsWith('p/' + x.id + '/')), hp = x && PT[x.t][0] === 'M' && /a2?$/.test(s.path) && getP(W('mid', w), s.path.replace(/a(2?)$/, 'b$1'));
+      return '• ' + (s.mt === 'w' ? 'toda la semana' : s.kind === 'cln' ? 'semana del ' + wlabel(w) : dlong(s.date) + (i ? ', ' + i.time + (i.place ? ', ' + i.place : '') : o && o.time ? ', ' + o.time : '')) + ': ' + s.label + (x?.note ? ` (${x.note})` : '') + (st ? ', con ' + pname(st) : hp ? ', con ' + pname(hp) + ' de ayudante' : '') + (o && o.no ? ', núm. ' + o.no : '') + (s.path === 'speaker' && W('wkd', w).no ? ', núm. ' + W('wkd', w).no : ''); });
     const text = `Hola, ${p.name.split(' ')[0]}. Te comparto lo que tienes asignado:\n\n${lines.join('\n')}\n\nSi no puedes atender alguna, avísame con tiempo para buscar a alguien más. ¡Gracias!`;
     let n = 0; for (const ch of lines.join()) n = (n * 31 + ch.charCodeAt(0)) | 0; return { pid, p, lines, text, hash: String(n) };
   }).sort((a, b) => cmp(a.p.name, b.p.name));
@@ -457,7 +478,7 @@ V.imprimir = () => {
       const co = x.t === 'cbs' && isCO(w), who = co ? h(c.co) : [nm(x.a), nm(x.b)].filter(Boolean).join(' / ') + (c.aux && (x.a2 || x.b2) ? `<br><small>Sala auxiliar: ${[nm(x.a2), nm(x.b2)].filter(Boolean).join(' / ')}</small>` : '');
       b += tr(T(m), `${co ? 'Discurso de servicio' : h(x.title || PT[x.t][1])} <small>(${h(x.min)} min)</small>`, who); m += +x.min + (s === 'M' || x.t === 'br' ? 1 : 0); }
     return wk(w, dlong(mdate(w, 'mid')) + (d.reading ? ' · ' + d.reading : ''), `<p style="margin-bottom:4px"><b>Presidente:</b> ${nm(d.chair)}${c.aux && d.auxc ? ` &nbsp; <b>Consejero, sala auxiliar:</b> ${nm(d.auxc)}` : ''}</p><table>${b}${tr(T(m), 'Palabras de conclusión', nm(d.chair))}${tr(T(m + 3), 'Canción ' + h(d.songs?.[2]) + ' y oración', nm(d.pray2))}</table>`); }).join(''));
-  if (S.print === 'wkd') body = sheet('Reunión de fin de semana', ws.map(w => { if (!meets(w, 'wkd')) return wk(w, wlabel(w), nomeet); const d = W('wkd', w), r = (a, b) => b ? `<tr><td style="width:36%">${a}</td><td><b>${b}</b></td></tr>` : ''; return wk(w, dlong(mdate(w, 'wkd')) + ', ' + c.wkdTime, `<table>${r('Presidente', nm(d.chair))}${r('Tema', h(d.title || D('talk', d.no)?.title))}${r('Orador', isCO(w) ? h(c.co) : d.mode === 'v' ? h([d.vname, d.vcong].filter(Boolean).join(', ')) : nm(d.speaker))}${r('Conductor de La Atalaya', nm(d.wtc))}${isCO(w) ? '' : r('Lector de La Atalaya', nm(d.wtr))}${r('Oración final', nm(d.pray2))}${d.mode === 'v' ? r('Hospitalidad', nm(d.hosp)) : ''}${(d.out || []).map(o => r('Sale a ' + h(o.cong), nm(o.who))).join('')}</table>`); }).join(''));
+  if (S.print === 'wkd') body = sheet('Reunión de fin de semana', ws.map(w => { if (!meets(w, 'wkd')) return wk(w, wlabel(w), nomeet); const d = W('wkd', w), r = (a, b) => b ? `<tr><td style="width:36%">${a}</td><td><b>${b}</b></td></tr>` : ''; return wk(w, dlong(mdate(w, 'wkd')) + ', ' + c.wkdTime, `<table>${r('Presidente', nm(d.chair))}${r('Tema', h(d.title || D('talk', d.no)?.title))}${r('Orador', isCO(w) ? h(c.co) : d.mode === 'v' ? h([d.vname, d.vcong].filter(Boolean).join(', ')) : nm(d.speaker))}${r('Conductor de La Atalaya', nm(d.wtc))}${isCO(w) ? '' : r('Lector de La Atalaya', nm(d.wtr))}${r('Oración final', nm(d.pray2) || (isCO(w) ? h(coName()) : ''))}${d.mode === 'v' && !isCO(w) ? r('Hospitalidad', hospG(w) ? h(gnames(d.hospg)) : nm(d.hosp)) : ''}${(d.out || []).map(o => r(`Sale a ${h(o.cong)} <small>(${h(DIAS[(pd(outDate(w, o)).getUTCDay() + 6) % 7] + (o.time ? ', ' + o.time : ''))})</small>`, nm(o.who))).join('')}</table>`); }).join(''));
   if (S.print === 'dut') body = sheet('Tareas en las reuniones', `<table><thead><tr><th>Fecha</th>${c.duties.map(t => `<th>${h(t.name)}</th>`).join('')}</tr></thead><tbody>${ws.flatMap(w => (c.dutyWeek ? ['w'] : ['mid', 'wkd']).filter(m => m === 'w' || meets(w, m)).map(m => `<tr style="break-inside:avoid"><td><b>${m === 'w' ? h(wlabel(w)) : h(DIAS[(pd(mdate(w, m)).getUTCDay() + 6) % 7].slice(0, 3)) + ' ' + dm(mdate(w, m))}</b></td>${c.duties.map(t => `<td>${[...Array(t.n)].map((_, i) => nm(W('dut', w)[m]?.[t.id + i])).filter(Boolean).join('<br>')}</td>`).join('')}</tr>`)).join('')}</tbody></table>`);
   if (S.print === 'svc') body = sheet('Salidas al servicio', ws.map(w => wk(w, wlabel(w), `<table>${[...W('svc', w).items].sort((a, b) => a.day - b.day || a.time.localeCompare(b.time)).map(i => `<tr><td style="width:34%">${h(DIAS[i.day])} ${dm(add(w, +i.day))}, ${h(i.time)}</td><td>${h(i.place)}</td><td class="n">${nm(i.cond)}</td></tr>`).join('')}</table>`)).join(''));
   if (S.print === 'cln') body = sheet('Limpieza y mantenimiento', `<table>${ws.map(w => { const d = W('cln', w); return `<tr><td style="width:36%"><b>${h(wlabel(w))}</b></td><td>${h((d.g || []).map(g => D('grp', g)?.name).filter(Boolean).join(', '))}</td><td>${(d.tasks || []).map(t => h(t.title) + (t.who ? ': <b>' + nm(t.who) + '</b>' : '')).join('<br>')}</td></tr>`; }).join('')}</table>`);
@@ -473,16 +494,17 @@ V.ajustes = () => {
   const c = cfg(), T = { ...(S.user.admin ? { gral: 'Congregación' } : {}), ...(can('per') ? { grp: 'Grupos' } : {}), ...(S.user.admin ? { usr: 'Encargados', upd: 'Actualizaciones', bak: 'Respaldo', act: 'Actividad' } : {}), yo: 'Mi cuenta' }; if (!T[S.tab]) S.tab = Object.keys(T)[0];
   const D7 = Object.fromEntries(DIAS.map((d, i) => [i, d])); let b = '';
   if (S.tab === 'gral') b = `<form data-f="cfg"><div class="box"><h2>Reuniones</h2><p>Los días se pueden cambiar en una semana específica desde «Tipo de semana».</p><div class="grid2">${fld('Nombre de la congregación', 'cong', c.cong)}${fld('Superintendente de circuito', 'co', c.co)}<label class="f"><span>Día entre semana</span><select name="midDay">${opts(D7, c.midDay)}</select></label>${fld('Hora', 'midTime', c.midTime, 'time')}<label class="f"><span>Día fin de semana</span><select name="wkdDay">${opts(D7, c.wkdDay)}</select></label>${fld('Hora', 'wkdTime', c.wkdTime, 'time')}</div>${chk('Usamos sala auxiliar', 'aux', '1', c.aux)}</div>
+    <div class="box"><h2>Hospitalidad</h2><p>Quién atiende al orador visitante. Al cambiarlo, las semanas que ya tengan a alguien asignado se quedan igual hasta que lo quites.</p><label class="f" style="max-width:340px"><span>Se asigna a</span><select name="hospBy">${opts({ p: 'Personas', g: 'Grupos de predicación' }, c.hospBy)}</select></label></div>
     <div class="box"><h2>Tareas en las reuniones</h2><p>Cambia los nombres o cuántos hermanos necesita cada una.</p><div class="edit" id="duties">${c.duties.map(dutyRow).join('')}</div><button type="button" class="btn s" data-a="addduty">Agregar tarea</button>${chk('Los mismos hermanos atienden las dos reuniones de la semana', 'dutyWeek', '1', c.dutyWeek)}</div>
     <div class="box"><h2>Salidas al servicio de cada semana</h2><p>Aparecen solas en todas las semanas que aún no tengan cambios.</p><div class="edit" id="svcs">${c.svc.map(svcRow).join('')}</div><button type="button" class="btn s" data-a="addsvc">Agregar salida</button></div>
     <div class="box"><h2>Mantenimiento de cada semana</h2><p>Un trabajo por renglón, si hay alguno que se repita todas las semanas.</p><textarea name="tasks" aria-label="Trabajos semanales">${h(c.tasks.join('\n'))}</textarea></div><button class="btn p">Guardar ajustes</button></form>`;
-  if (S.tab === 'grp') { const n = {}; for (const p of all('per')) if (p.active !== false && p.group) n[p.group] = (n[p.group] || 0) + 1; b = `<div class="box"><h2>Grupos</h2><p>Se usan para rotar la limpieza y ordenar a las personas.</p><form data-f="grps"><div class="edit" id="grps">${all('grp').sort((a, b) => cmp(a.name, b.name)).map(g => grpRow(g, n[g.id])).join('')}</div><div class="row"><button type="button" class="btn" data-a="addgrp">Agregar grupo</button><button class="btn p">Guardar</button></div></form></div>`; }
+  if (S.tab === 'grp') { const n = {}; for (const p of all('per')) if (p.active !== false && p.group) n[p.group] = (n[p.group] || 0) + 1; b = `<div class="box"><h2>Grupos</h2><p>Se usan para rotar la limpieza, la hospitalidad y ordenar a las personas.</p><form data-f="grps"><div class="edit" id="grps">${all('grp').sort((a, b) => cmp(a.name, b.name)).map(g => grpRow(g, n[g.id])).join('')}</div><div class="row"><button type="button" class="btn" data-a="addgrp">Agregar grupo</button><button class="btn p">Guardar</button></div></form></div>`; }
   if (S.tab === 'usr') { load('usr', 'users'); b = `<div class="box"><div class="row"><h2 class="grow">Encargados</h2><button class="btn p" data-a="usr">Agregar encargado</button></div><p>Todos ven el programa completo; cada uno solo cambia las áreas que le marques.</p></div>${X.usr ? `<div class="list">${X.usr.users.map(u => `<button class="it" data-a="usr" data-id="${u.id}"><span class="grow"><b>${h(u.name)}</b><small>${h(u.username)}</small></span><span class="sm mute">${u.admin ? 'Administrador' : h(u.perms.map(p => PERMS[p]).join(', ') || 'Solo consulta')}</span>${u.active ? '' : '<span class="tag w">Sin acceso</span>'}</button>`).join('')}</div>` : '<p class="mute">Cargando…</p>'}`; }
   if (S.tab === 'upd') { load('upd', 'upd_get'); const u = X.upd, k = X.chk; b = u ? `<div class="box"><h2>Versión ${h(u.current)}</h2><p>${k ? (k.available ? `Hay una versión nueva: <b>${h(k.latest)}</b>` : 'Tienes la versión más reciente.') : 'La app se actualiza desde tu repositorio de GitHub. Antes de instalar guarda un respaldo de los archivos.'}</p>${!u.cap.zip || !u.cap.write || !u.cap.http ? `<p class="note">${[!u.cap.zip ? 'Falta la extensión zip de PHP.' : '', !u.cap.http ? 'Falta la extensión curl de PHP.' : '', !u.cap.write ? 'PHP no puede escribir en la carpeta de la app.' : ''].join(' ')}</p>` : ''}${k?.available ? `<pre style="white-space:pre-wrap;font:inherit;font-size:14.5px;max-height:260px;overflow:auto">${h(k.changelog.slice(0, 3000))}</pre>` : ''}<div class="row"><button class="btn ${k?.available ? '' : 'p'}" data-a="updchk">Buscar actualización</button>${k?.available ? '<button class="btn p" data-a="updgo">Instalar</button>' : ''}${u.has_backup ? '<button class="btn d" data-a="updback">Regresar a la anterior</button>' : ''}</div></div>
     <form class="box" data-f="upd"><h2>Repositorio</h2><p>La clave solo hace falta si el repositorio es privado.</p><div class="grid2">${fld('Repositorio', 'repo', u.repo)}${fld('Rama', 'branch', u.branch)}<label class="f"><span>Al haber versión nueva</span><select name="mode">${opts({ auto: 'Instalar sola', ask: 'Preguntarme', manual: 'No buscar' }, u.mode)}</select></label>${fld('Clave de GitHub (opcional)', 'token', '', 'password', `autocomplete="off" placeholder="${u.has_token ? 'Ya hay una guardada' : ''}"`)}</div><button class="btn" style="margin-top:14px">Guardar</button></form>` : '<p class="mute">Cargando…</p>'; }
   if (S.tab === 'bak') b = `<div class="box"><h2>Descargar respaldo</h2><p>Un archivo con personas, programas y ajustes. No incluye usuarios ni contraseñas. Contiene datos personales: guárdalo en un lugar privado.</p><button class="btn p" data-a="bak">Descargar</button></div><div class="box"><h2>Restaurar</h2><p>Reemplaza todo lo que hay ahora por lo que tenga el archivo.</p><input type="file" accept=".json" data-c="restore" aria-label="Archivo de respaldo"></div>`;
   if (S.tab === 'act') { load('act', 'activity'); const K = { ...PERMS, grp: 'Grupos', talk: 'Temas de discursos', wk: 'Tipo de semana', avi: 'Avisos', cfg: 'Ajustes' }; b = X.act ? `<div class="list">${X.act.items.map(a => `<div class="it"><span class="grow"><b>${h(a.name)}</b><small>${h(K[a.kind] || a.kind)}${/^\d{4}-/.test(a.id) ? ', semana del ' + h(dm(a.id)) : a.id[0] === '*' ? ', ' + h(a.id.slice(1)) + ' cambios juntos' : ''}</small></span><span class="mute sm">${h(new Date(+a.at).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }))}</span></div>`).join('') || '<p class="it">Sin cambios todavía.</p>'}</div>` : '<p class="mute">Cargando…</p>'; }
-  if (S.tab === 'yo') b = `<form class="box stack" data-f="pass" style="max-width:460px"><h2>Cambiar contraseña</h2>${fld('Contraseña actual', 'old', '', 'password', 'required autocomplete="current-password"')}${fld('Contraseña nueva (mínimo 8)', 'new', '', 'password', 'required minlength="8" autocomplete="new-password"')}<button class="btn p">Cambiar</button></form><button class="btn" data-a="logout">Cerrar sesión</button>`;
+  if (S.tab === 'yo') b = `<form class="box stack" data-f="pass" style="max-width:460px"><h2>Cambiar contraseña</h2>${fld('Contraseña actual', 'old', '', 'password', 'required autocomplete="current-password"')}${fld('Contraseña nueva (mínimo 8)', 'new', '', 'password', 'required minlength="8" autocomplete="new-password"')}<button class="btn p">Cambiar</button></form><button class="btn" data-a="logout">Cerrar sesión</button><p class="mute sm" style="margin-top:14px">Versión ${APP_V}</p>`;
   return `<div class="head"><h1>Ajustes</h1></div><div class="tabs">${Object.entries(T).map(([k, n]) => `<button class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${n}</button>`).join('')}</div>${b}`;
 };
 const grpRow = (g, n = 0) => `<div data-id="${h(g.id)}"><input name="name" value="${h(g.name)}" placeholder="Nombre del grupo" aria-label="Grupo" style="flex:1 1 200px"><span class="mute sm">${n} personas</span><button type="button" class="btn s d" data-a="rm">Quitar</button></div>`;
@@ -505,8 +527,11 @@ const A = {
     const old = W('mid', S.week).parts, used = {}; for (const x of r.parts) { const L = old.filter(o => o.t === x.t), o = L[used[x.t] = (used[x.t] ?? -1) + 1]; if (o) x.id = o.id; } // conserva a los ya asignados
     $('#parts').innerHTML = r.parts.map(partRow).join(''); const f = $('#fm'); f.reading.value = r.reading; r.songs.forEach((s, i) => f['s' + i].value = s); toast(`${r.parts.length} partes leídas. Revísalas y guarda.`);
   },
+  tpick(e) { const f = $('#fw'); f.no.value = e.no; f.title.value = D('talk', e.no).title; $('#topts').innerHTML = ''; talkMsg(); f.title.focus(); },
+  tcust(e, el) { const on = !isCust(), f = $('#fw'); el.setAttribute('aria-pressed', on); $('#topts').innerHTML = ''; if (!on && !(D('talk', f.no.value) && norm(D('talk', f.no.value).title) === norm(f.title.value))) { f.no.value = ''; f.title.value = ''; } talkMsg(); f.title.focus(); },
+  hospg() { grpPick('Hospitalidad', 'hospg', W('wkd', S.week).hospg); },
   svc() { panel('Salidas al servicio', wlabel(S.week, true), `<form data-f="svc" id="fs"><div class="edit" id="svcs">${W('svc', S.week).items.map(svcRow).join('')}</div><button type="button" class="btn s" data-a="addsvc">Agregar salida</button></form>`, '<button class="btn p" form="fs">Guardar</button>'); },
-  clng() { const d = W('cln', S.week); panel('Limpieza del Salón', wlabel(S.week, true), `<form data-f="clng" id="fc">${all('grp').sort((a, b) => cmp(a.name, b.name)).map(g => chk(g.name, 'g', g.id, d.g?.includes(g.id))).join('')}</form>`, '<button class="btn p" form="fc">Guardar</button>'); },
+  clng() { grpPick('Limpieza del Salón', 'clng', W('cln', S.week).g); },
   task() { panel('Trabajos de mantenimiento', wlabel(S.week, true), `<form data-f="task" id="ft"><div class="edit" id="tasks">${W('cln', S.week).tasks.map(taskRow).join('')}</div><button type="button" class="btn s" data-a="addtask">Agregar otro</button></form>`, '<button class="btn p" form="ft">Guardar</button>'); A.addtask(); }, addtask() { addTo('#tasks', taskRow({ id: uid(), title: '' })); },
   wtype() { const k = D('wk', S.week) || {}, o = { '': 'Día habitual', no: 'No hay reunión', ...Object.fromEntries(DIAS.map((d, i) => [i, d])) }; panel('Tipo de semana', wlabel(S.week, true), `<form data-f="wtype" id="fk" class="stack"><label class="f"><span>Esta semana es</span><select name="type">${opts(WTYPE, k.type)}</select></label><label class="f"><span>Reunión de entre semana</span><select name="midDay">${opts(o, k.midDay)}</select></label><label class="f"><span>Reunión de fin de semana</span><select name="wkdDay">${opts(o, k.wkdDay)}</select></label>${fld('Nota para los encargados', 'note', k.note)}</form>`, '<button class="btn p" form="fk">Guardar</button>'); },
   fill() { panel('Completar espacios vacíos', 'Desde la semana del ' + wlabel(S.week), `<form data-f="fill" id="ff" class="stack"><p>Asigna a quien lleva más tiempo sin esa asignación y está disponible, sin repetir a nadie en la misma reunión. No cambia lo que ya asignaste ni elige oradores.</p><fieldset><legend>Áreas</legend>${Object.entries(AREAS).filter(([k]) => can(k)).map(([k, n]) => chk(n, 'a', k, true)).join('')}</fieldset><label class="f"><span>Semanas</span><select name="n">${opts({ 1: 'Solo esta', 4: '4 semanas', 8: '8 semanas', 13: '3 meses' }, '1')}</select></label></form>`, '<button class="btn p" form="ff">Completar</button>'); },
@@ -519,6 +544,7 @@ const A = {
   async updchk() { try { X.chk = await api('upd_check', { force: true }); render(); } catch (e) { toast(e.message); } }, async updgo(e, el) { el.disabled = true; try { const r = await api('upd_install'); toast(`Versión ${r.version} instalada`); setTimeout(() => location.reload(), 1200); } catch (x) { toast(x.message); el.disabled = false; } }, updback() { ask('Regresar a la versión anterior', 'Se restauran los archivos de la app. Tus datos no cambian.', 'Regresar', () => api('upd_rollback').then(() => location.reload()).catch(x => toast(x.message))); },
   async bak() { try { const r = await api('backup'), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' })); a.download = `respaldo-jwprogramas-${today()}.json`; a.click(); } catch (e) { toast(e.message); } },
   async logout() { try { await api('logout'); } catch {} location.reload(); } };
+const grpPick = (t, f, on) => panel(t, wlabel(S.week, true), all('grp').length ? `<form data-f="${f}" id="fc">${all('grp').sort((a, b) => cmp(a.name, b.name)).map(g => chk(g.name, 'g', g.id, on?.includes(g.id))).join('')}</form>` : '<p class="empty">Primero da de alta los grupos en Ajustes.</p>', all('grp').length ? '<button class="btn p" form="fc">Guardar</button>' : '');
 const taskRow = t => `<div data-id="${h(t.id)}"><input name="title" value="${h(t.title)}" placeholder="Ej.: revisar extintores" aria-label="Trabajo" style="flex:1 1 200px"><button type="button" class="btn s d" data-a="rm">Quitar</button></div>`;
 const keep = (L, id) => L?.find(x => x.id === id) || {};
 const F = {
@@ -526,7 +552,10 @@ const F = {
   mid(f) { const w = S.week, L = rows('#parts', (g, e) => ({ id: e.dataset.id, t: g('t').value, title: g('title').value.trim(), min: +g('min').value || 5, note: g('note').value.trim(), solo: g('solo').checked })), so = [f.s0.value, f.s1.value, f.s2.value], rd = f.reading.value.trim(); close();
     const O = { T: 0, M: 1, V: 2 }; L.sort((a, b) => O[PT[a.t][0]] - O[PT[b.t][0]]);
     mut([{ kind: 'mid', id: w, fn: d => ({ ...d, songs: so, reading: rd, parts: L.map(x => ({ ...keep(d.parts, x.id), ...x })) }) }]); toast('Programa guardado'); },
-  wkd(f) { const w = S.week, v = Object.fromEntries(['no', 'title', 'vname', 'vcong', 'vtel'].map(k => [k, f[k].value.trim()])); v.mode = f.mode.value; const o = rows('#outs', (g, e) => ({ id: e.dataset.id, cong: g('cong').value.trim(), no: g('no').value })); close();
+  hospg(f) { const g = $$('[name=g]:checked', f).map(x => x.value), w = S.week; close(); mut([{ kind: 'wkd', id: w, fn: d => ({ ...d, hospg: g }) }]); },
+  wkd(f) {
+    if (!isCust()) { const t = f.title.value.trim(), no = f.no.value || (t && talkOf(t)) || ''; if ((no || t) && !(D('talk', no) && norm(D('talk', no).title) === norm(t))) { toast('Elige el tema de la lista o usa Personalizado.'); return f.title.focus(); } f.no.value = no; }
+    const w = S.week, v = Object.fromEntries(['no', 'title', 'vname', 'vcong', 'vtel'].map(k => [k, f[k].value.trim()])); v.mode = f.mode.value; const o = rows('#outs', (g, e) => ({ id: e.dataset.id, cong: g('cong').value.trim(), day: +g('day').value, time: g('time').value, no: g('ono').value })); close();
     const it = [{ kind: 'wkd', id: w, fn: d => ({ ...d, ...v, out: o.map(x => ({ ...keep(d.out, x.id), ...x })) }) }]; if (v.no && v.title && !D('talk', v.no)) it.push({ kind: 'talk', id: v.no, fn: d => ({ ...d, title: v.title }) }); mut(it); },
   svc() { const w = S.week, L = svcRead(); close(); mut([{ kind: 'svc', id: w, fn: d => ({ ...d, items: L.map(x => ({ ...keep(d.items, x.id), ...x })) }) }]); },
   clng(f) { const g = $$('[name=g]:checked', f).map(x => x.value), w = S.week; close(); mut([{ kind: 'cln', id: w, fn: d => ({ ...d, g }) }]); },
@@ -536,7 +565,7 @@ const F = {
   per(f) { const id = f.dataset.id || 'p' + uid(), nw = !f.dataset.id, v = Object.fromEntries(['name', 'sex', 'priv', 'group', 'tel', 'notes'].map(k => [k, f[k].value.trim()])); v.active = f.active.checked; v.q = $$('[name=q]:checked', f).map(x => x.value); v.away = rows('#aways', g => ({ from: g('from').value, to: g('to').value || g('from').value })).filter(a => a.from).map(a => a.to < a.from ? { from: a.to, to: a.from } : a);
     if (nw && all('per').some(p => norm(p.name) === norm(v.name))) return toast('Ya existe una persona con ese nombre'); close(); mut([{ kind: 'per', id, fn: d => ({ ...d, ...v }) }]); },
   grps() { const L = rows('#grps', (g, e) => ({ id: e.dataset.id, name: g('name').value.trim() })).filter(x => x.name), ids = L.map(x => x.id), it = [...L.filter(x => D('grp', x.id)?.name !== x.name).map(x => ({ kind: 'grp', id: x.id, fn: d => ({ ...d, name: x.name }) })), ...all('grp').filter(g => !ids.includes(g.id)).map(g => ({ kind: 'grp', id: g.id, fn: () => null }))]; if (it.length) mut(it); toast('Grupos guardados'); },
-  cfg(f) { const v = { cong: f.cong.value.trim(), co: f.co.value.trim(), midDay: +f.midDay.value, midTime: f.midTime.value || '19:30', wkdDay: +f.wkdDay.value, wkdTime: f.wkdTime.value || '10:00', aux: f.aux.checked, dutyWeek: f.dutyWeek.checked, tasks: f.tasks.value.split('\n').map(x => x.trim()).filter(Boolean), svc: svcRead(), duties: rows('#duties', (g, e) => ({ id: e.dataset.id, name: g('name').value.trim(), n: Math.min(8, Math.max(1, +g('n').value || 1)) })).filter(x => x.name) }; mut([{ kind: 'cfg', id: 'main', fn: d => ({ ...d, ...v }) }]); toast('Ajustes guardados'); },
+  cfg(f) { const v = { cong: f.cong.value.trim(), co: f.co.value.trim(), midDay: +f.midDay.value, midTime: f.midTime.value || '19:30', wkdDay: +f.wkdDay.value, wkdTime: f.wkdTime.value || '10:00', aux: f.aux.checked, hospBy: f.hospBy.value, dutyWeek: f.dutyWeek.checked, tasks: f.tasks.value.split('\n').map(x => x.trim()).filter(Boolean), svc: svcRead(), duties: rows('#duties', (g, e) => ({ id: e.dataset.id, name: g('name').value.trim(), n: Math.min(8, Math.max(1, +g('n').value || 1)) })).filter(x => x.name) }; mut([{ kind: 'cfg', id: 'main', fn: d => ({ ...d, ...v }) }]); toast('Ajustes guardados'); },
   talks(f) { const it = f.t.value.split('\n').map(l => l.trim().match(/^(\d{1,3})[\s.,;:)\t-]+(.+)$/)).filter(Boolean).map(m => ({ kind: 'talk', id: String(+m[1]), fn: d => ({ ...d, title: m[2].trim() }) })); if (!it.length) return toast('Escribe al menos un renglón con número y tema'); close(); mut(it); toast(it.length + ' temas guardados'); },
   async usr(f) { try { await api('user_save', { id: +f.dataset.id || 0, name: f.name_ ? '' : $('[name=name]', f).value, username: f.username.value, password: f.password.value, perms: $$('[name=perms]:checked', f).map(x => x.value), admin: f.admin.checked, active: f.active ? f.active.checked : true }); close(); X = {}; render(); toast('Encargado guardado'); } catch (e) { $('.err', f).textContent = e.message; } },
   async upd(f) { try { await api('upd_set', { repo: f.repo.value, branch: f.branch.value, mode: f.mode.value, token: f.token.value }); X = {}; render(); toast('Guardado'); } catch (e) { toast(e.message); } },
@@ -547,12 +576,18 @@ document.addEventListener('click', e => { if (e.target.classList.contains('veil'
 document.addEventListener('submit', e => { const f = e.target.dataset.f; if (f) { e.preventDefault(); F[f](e.target); } });
 document.addEventListener('keydown', e => {
   const p = $('.panel'); if (!p) return; if (e.key === 'Escape') return close();
+  const T = $$('#topts .cand'); if (T.length && (document.activeElement.name === 'title' || T.includes(document.activeElement))) { // teclado en la lista de temas
+    const i = T.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); return (T[i + 1] || T[i]).focus(); } if (e.key === 'ArrowUp') { e.preventDefault(); return (T[i - 1] || $('#fw').title).focus(); }
+    if (e.key === 'Enter' && i < 0) { e.preventDefault(); return T[0].click(); }
+  }
   if (e.key === 'Tab') { const L = $$('button,input,select,textarea,a,summary', p).filter(x => !x.disabled && x.offsetParent), a = L[0], z = L[L.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
 });
 document.addEventListener('input', e => {
   const t = e.target; if (t.id === 'pq') { P.q = t.value; plist(); }
   if (t.dataset.i === 'pers') { S.q = t.value; const p = t.selectionStart; render(); const n = $('[data-i=pers]'); n.focus(); n.setSelectionRange(p, p); }
-  if (t.dataset.i === 'talkno') { const x = D('talk', t.value); if (x) t.form.title.value = x.title; $('#tlast').textContent = talkLast(t.value); }
+  if (t.dataset.i === 'talkno') { const x = D('talk', t.value); if (!isCust()) { t.form.title.value = x?.title || ''; $('#topts').innerHTML = ''; } talkMsg(); }
+  if (t.dataset.i === 'talkt' && !isCust()) { t.form.no.value = ''; talkOpts(t.value); talkMsg(); }
 });
 document.addEventListener('change', async e => {
   const t = e.target, c = t.dataset.c; if (t.name === 'mode' && $('#vis')) $('#vis').hidden = t.value !== 'v';
