@@ -1,0 +1,10 @@
+# Contrasenas
+app/config.php
+.env
+# Datos de personas: nunca al repositorio
+*.csv
+respaldo-*.json
+app/data/respaldos/
+dist/
+.DS_Store
+__pycache__/
