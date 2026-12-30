@@ -3,7 +3,7 @@
 //  JW Programas — interfaz
 //  Datos: S.srv = lo confirmado por el servidor; S.docs = eso + cambios pendientes de guardar.
 // ============================================================
-const APP_V = '0.2.4';
+const APP_V = '0.3.0';
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -53,7 +53,7 @@ const DEF = { cong: '', midDay: 3, midTime: '19:30', wkdDay: 6, wkdTime: '10:00'
 const cfg = () => ({ ...DEF, ...(D('cfg', 'main') || {}) });
 const qualName = q => q.startsWith('d-') ? (cfg().duties.find(d => 'd-' + d.id === q)?.name || 'Tarea') : QUAL[q]?.[0] || q;
 
-const IC = { semana: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', personas: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-7 7-7s7 3 7 7M17 4a4 4 0 0 1 0 7M18 14c3 1 4 4 4 7', avisos: 'M4 5h16v11H9l-5 4z', discursos: 'M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM6 11a6 6 0 0 0 12 0M12 17v4', imprimir: 'M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z', ajustes: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6', ojo: 'M12 3l9 16H3zM12 10v4M12 16.5v.5', izq: 'M15 5l-7 7 7 7', der: 'M9 5l7 7-7 7' };
+const IC = { pendientes: 'M9 6h11M9 12h11M9 18h11M3.5 6l1 1 2-2M3.5 12l1 1 2-2M4 18h1.5', mas: 'M5 12h.01M12 12h.01M19 12h.01', semana: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', personas: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-7 7-7s7 3 7 7M17 4a4 4 0 0 1 0 7M18 14c3 1 4 4 4 7', avisos: 'M4 5h16v11H9l-5 4z', discursos: 'M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM6 11a6 6 0 0 0 12 0M12 17v4', imprimir: 'M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z', ajustes: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6', ojo: 'M12 3l9 16H3zM12 10v4M12 16.5v.5', izq: 'M15 5l-7 7 7 7', der: 'M9 5l7 7-7 7' };
 const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 
 // ---------- Servidor ----------
@@ -253,7 +253,7 @@ function panel(title, sub, body, foot = '', wide = false) {
 }
 function close() { $('#layer').innerHTML = ''; if (back) { $(`[data-k="${CSS.escape(back)}"]`)?.focus({ preventScroll: true }); back = null; } }
 let yes = null; function ask(t, sub, label, fn) { yes = fn; panel(t, '', `<p>${h(sub)}</p>`, `<button class="btn d" data-a="yes">${h(label)}</button><button class="btn" data-a="close">Cancelar</button>`); }
-const NAV = [['semana', 'Semana'], ['personas', 'Personas'], ['avisos', 'Avisos'], ['discursos', 'Discursos'], ['imprimir', 'Imprimir'], ['ajustes', 'Ajustes']];
+const NAV = [['semana', 'Semana'], ['pendientes', 'Pendientes'], ['personas', 'Personas'], ['avisos', 'Avisos'], ['discursos', 'Discursos'], ['imprimir', 'Imprimir'], ['ajustes', 'Ajustes']];
 const opts = (o, v) => Object.entries(o).map(([k, n]) => `<option value="${h(k)}" ${String(v ?? '') === k ? 'selected' : ''}>${h(n)}</option>`).join('');
 const fld = (l, n, v, t = 'text', x = '') => `<label class="f"><span>${l}</span><input name="${n}" type="${t}" value="${h(v)}" ${x}></label>`;
 const chk = (l, n, v, on) => `<label class="c"><input type="checkbox" name="${n}" value="${h(v)}" ${on ? 'checked' : ''}><span>${h(l)}</span></label>`;
@@ -261,8 +261,8 @@ const chk = (l, n, v, on) => `<label class="c"><input type="checkbox" name="${n}
 function render() {
   const app = $('#app'), sx = $('.strip')?.scrollLeft;
   if (!S.user) { $('#layer').innerHTML = ''; app.innerHTML = `<div class="login"><form data-f="login"><img src="${window.JWP_ICON || 'icons/icon-192.png'}" alt=""><div><h1>JW Programas</h1><p class="mute">Programación de la congregación</p></div>${fld('Usuario', 'username', '', 'text', 'autocomplete="username" autocapitalize="none" required')}${fld('Contraseña', 'password', '', 'password', 'autocomplete="current-password" required')}<p class="err" role="alert"></p><button class="btn p">Entrar</button></form></div>`; return; }
-  const nav = cls => NAV.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-a="go" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${ico(k)}<span>${n}</span></button>`).join('');
-  app.innerHTML = `<div class="shell"><aside class="side"><div class="brand"><img src="${window.JWP_ICON || 'icons/icon-192.png'}" alt="">JW Programas</div><nav class="nav" aria-label="Principal">${nav()}</nav><div class="who"><b>${h(S.user.name)}</b>${S.user.admin ? 'Administrador' : 'Encargado'}<br><button data-a="logout">Cerrar sesión</button><div class="ver">Versión ${APP_V}</div></div></aside><main class="main"><div class="page">${V[S.view]()}</div></main></div><nav class="bottom" aria-label="Principal">${nav()}</nav>`;
+  const nav = (L = NAV) => L.map(([k, n]) => `<button class="${S.view === k ? 'on' : ''}" data-a="go" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${ico(k)}<span>${n}</span></button>`).join('');
+  app.innerHTML = `<div class="shell"><aside class="side"><div class="brand"><img src="${window.JWP_ICON || 'icons/icon-192.png'}" alt="">JW Programas</div><nav class="nav" aria-label="Principal">${nav()}</nav><div class="who"><b>${h(S.user.name)}</b>${S.user.admin ? 'Administrador' : 'Encargado'}<br><button data-a="logout">Cerrar sesión</button><div class="ver">Versión ${APP_V}</div></div></aside><main class="main"><div class="page">${V[S.view]()}</div></main></div><nav class="bottom" aria-label="Principal">${nav(NAV.slice(0, 4))}<button class="${NAV.slice(4).some(n => n[0] === S.view) ? 'on' : ''}" data-a="more">${ico('mas')}<span>Más</span></button></nav>`;
   if (sx) $('.strip') && ($('.strip').scrollLeft = sx);
 }
 
@@ -397,6 +397,34 @@ function talkOpts(q) {
 const talkDates = () => { const m = {}; for (const [w, d] of Object.entries(S.docs.wkd || {})) if (d.no) (m[d.no] ??= []).push(w); for (const k in m) m[k].sort(); return m; };
 const talkLast = no => { if (!no) return ''; const L = (talkDates()[no] || []).filter(w => w !== S.week); return L.length ? 'Este discurso también está el ' + L.slice(-3).map(w => dm(w) + ' ' + w.slice(0, 4)).join(', ') + '.' : 'No aparece en otra fecha registrada.'; };
 
+// ---------- Vista: pendientes ----------
+function pending(from, to) { // [{w, kind, date, t, items:[{t, a, k}]}] ; a = panel que lo resuelve
+  const out = [], up = x => x[0].toUpperCase() + x.slice(1);
+  for (let w = monday(from); w <= to; w = add(w, 7)) {
+    const L = slots(w).filter(s => !s.pid && !s.def), of = k => L.filter(s => s.kind === k), it = (s, t) => ({ t: t || s.label, a: 'slot', k: s.kind + '|' + s.path }), G = (kind, date, t, items) => { if (items.length && date >= from && date <= to) out.push({ w, kind, date, t, items }); };
+    if (meets(w, 'mid')) { const d = D('mid', w), nm = s => { const x = d.parts.find(x => s.path === `p/${x.id}/a`); return x && { ttalk: 'Tesoros: ', liv: 'Vida cristiana: ' }[x.t] ? { ttalk: 'Tesoros: ', liv: 'Vida cristiana: ' }[x.t] + s.label : s.label; };
+      G('mid', mdate(w, 'mid'), up(dlong(mdate(w, 'mid'))), d ? of('mid').map(s => it(s, nm(s))) : [{ t: 'Cargar el programa de la semana', a: 'mid' }]); }
+    if (meets(w, 'wkd')) { const d = W('wkd', w), I = [];
+      for (const s of of('wkd')) if (s.q !== 'talk' && s.q !== 'out') I.push(it(s));
+      if (!isCO(w)) { const m = talkMiss(d); if (d.mode !== 'v' && !d.speaker) I.unshift({ t: 'Discurso público: orador', a: 'slot', k: 'wkd|speaker' }); if (m.length) I.unshift({ t: 'Discurso público: ' + m.join(', '), a: 'wkd' }); if (hasHosp(w) && hospG(w) && !d.hospg?.length) I.push({ t: 'Hospitalidad', a: 'hospg' }); }
+      for (const o of d.out || []) { const m = outMiss(o); if (!o.who) I.push({ t: `Sale a Cong. ${o.cong}: orador`, a: 'slot', k: `wkd|o/${o.id}/who` }); if (m.length) I.push({ t: `Sale a Cong. ${o.cong}${o.who ? ' (' + pname(o.who) + ')' : ''}: ${m.join(', ')}`, a: 'wkd' }); }
+      G('wkd', mdate(w, 'wkd'), up(dlong(mdate(w, 'wkd'))), I); }
+    for (const m of ['mid', 'wkd', 'w']) { const I = of('dut').filter(s => s.mt === m); if (I.length) G('dut', I[0].date, m === 'w' ? 'Semana del ' + wlabel(w) : up(dlong(I[0].date)), I.map(s => it(s))); }
+    const sv = of('svc'); for (const s of sv) { const i = W('svc', w).items.find(i => s.path === `i/${i.id}/cond`); G('svc', s.date, up(dlong(s.date)), [it(s, `Quién dirige la salida de las ${i.time}${i.place ? ', ' + i.place : ''}`)]); }
+    const I = of('cln').map(s => it(s, s.label + ': encargado')); if (all('grp').length && !W('cln', w).g?.length) I.unshift({ t: 'Limpieza del Salón: grupo', a: 'clng' });
+    G('cln', w < from ? from : w, 'Semana del ' + wlabel(w), I);
+  }
+  const K = Object.keys(AREAS); return out.sort((a, b) => a.date.localeCompare(b.date) || K.indexOf(a.kind) - K.indexOf(b.kind));
+}
+const pendRange = () => { S.pf ||= today(); S.pt ||= add(S.pf, 27); return pending(S.pf, S.pt); };
+const pendText = L => L.map(g => `*${g.t}* (${AREAS[g.kind].toLowerCase()})\n${g.items.map(i => '• ' + i.t).join('\n')}`).join('\n\n');
+V.pendientes = () => {
+  const P = pendRange(), n = k => P.filter(g => !k || g.kind === k).reduce((a, g) => a + g.items.length, 0), k = S.pk || '', L = P.filter(g => !k || g.kind === k);
+  return `<div class="head"><h1 class="grow">Pendientes</h1><div class="row pr"><label class="row sm">Del <input type="date" data-c="pf" value="${S.pf}"></label><label class="row sm">al <input type="date" data-c="pt" value="${S.pt}"></label>${L.length ? '<button class="btn p" data-a="pcopy" data-i="all">Copiar lista</button>' : ''}</div></div>
+    <div class="tabs" role="tablist">${[['', 'Todo'], ...Object.entries(AREAS)].map(([a, t]) => `<button role="tab" aria-selected="${a === k}" class="${a === k ? 'on' : ''}" data-a="pk" data-v="${a}">${t} <span class="cnt ${n(a) ? '' : 'z'}">${n(a)}</span></button>`).join('')}</div>`
+    + (L.length ? L.map((g, i) => `<section class="box pend"><header><div class="grow"><h2>${h(g.t)}</h2><span class="mute sm">${AREAS[g.kind]}</span></div><button class="btn s" data-a="pcopy" data-i="${i}">Copiar</button></header><div class="chips">${g.items.map(x => `<button data-a="pfix" data-w="${g.w}" data-t="${x.a}" data-p="${h(x.k || '')}" data-k="${h(g.w + x.a + (x.k || ''))}" ${can(g.kind) ? '' : 'disabled'}>${h(x.t)}</button>`).join('')}</div></section>`).join('') : `<div class="box"><h2>Todo completo</h2><p>No hay nada pendiente${k ? ' en ' + AREAS[k].toLowerCase() : ''} en estas fechas.</p></div>`);
+};
+
 // ---------- Vista: personas ----------
 V.personas = () => {
   const G = Object.fromEntries(all('grp').map(g => [g.id, g.name])), F = { todos: 'Todos', a: 'Ancianos', s: 'Siervos ministeriales', sin: 'Sin asignaciones marcadas', baja: 'Inactivos' }, ix = index(), t = today();
@@ -489,7 +517,7 @@ V.discursos = () => {
 const PR = { mid: 'Entre semana', wkd: 'Fin de semana', dut: 'Tareas', svc: 'Predicación', cln: 'Limpieza', slip: 'Hojitas de asignación' };
 V.imprimir = () => {
   const ws = [...Array(+S.nweeks)].map((_, i) => add(S.week, i * 7)), c = cfg(), nm = id => id ? h(pname(id)) : '';
-  const sheet = (t, b) => `<article class="sheet"><div class="top"><h2>${t}</h2><b>${h(c.cong)}</b></div>${b}</article>`, wk = (w, d, b) => `<section class="week ${D('wk', w)?.type ? 'sp' : ''}"><h3>${h(d)}${D('wk', w)?.type ? '<span> · ' + h(WTYPE[D('wk', w).type]) + '</span>' : ''}</h3>${b}</section>`;
+  const sheet = (t, b) => `<article class="sheet"><table class="pg"><thead><tr><th><div class="top"><h2>${t}</h2><b>${h(c.cong)}</b></div></th></tr></thead><tbody><tr><td>${b}</td></tr></tbody></table></article>` /* el thead se repite en cada hoja impresa */, wk = (w, d, b) => `<section class="week ${D('wk', w)?.type ? 'sp' : ''}"><h3>${h(d)}${D('wk', w)?.type ? '<span> · ' + h(WTYPE[D('wk', w).type]) + '</span>' : ''}</h3>${b}</section>`;
   const nomeet = '<p>No hay reunión.</p>', tr = (a, b, n) => `<tr><td class="h">${a}</td><td>${b}</td><td class="n">${n}</td></tr>`; let body = '';
   if (S.print === 'mid') body = sheet('Reunión de entre semana', ws.map(w => {
     if (!meets(w, 'mid')) return wk(w, wlabel(w), nomeet); const d = W('mid', w), T = m => clock(c.midTime, m); let m = 6, sec = '', b = tr(T(0), 'Canción ' + h(d.songs?.[0]) + ' y oración', nm(d.pray1)) + tr(T(5), 'Palabras de introducción', nm(d.chair));
@@ -536,9 +564,12 @@ function usrPanel(id) {
 // ---------- Acciones ----------
 const rows = (sel, f) => $$(sel + '>div').map(e => f(n => $(`[name=${n}]`, e), e)), addTo = (sel, html) => { $(sel).insertAdjacentHTML('beforeend', html); $(sel).lastElementChild.querySelector('input,select').focus(); };
 const A = {
-  close, yes() { const f = yes; close(); f(); }, go(e) { S.view = e.v; S.q = ''; S.filt = 'todos'; X = {}; render(); scrollTo(0, 0); }, week(e) { S.week = e.w; render(); }, mv(e) { S.week = +e.n ? add(S.week, +e.n) : monday(today()); render(); },
+  more() { panel('Más', `Versión ${APP_V}`, NAV.slice(4).map(([k, n]) => `<button class="cand" data-a="go" data-v="${k}"><span style="width:24px;color:var(--acc)">${ico(k)}</span><b>${n}</b></button>`).join('')); },
+  close, yes() { const f = yes; close(); f(); }, go(e) { $('#layer').innerHTML = ''; S.view = e.v; S.q = ''; S.filt = 'todos'; X = {}; render(); scrollTo(0, 0); }, week(e) { S.week = e.w; render(); }, mv(e) { S.week = +e.n ? add(S.week, +e.n) : monday(today()); render(); },
   jump(e) { $('#a-' + e.v).scrollIntoView({ behavior: 'smooth' }); }, tab(e) { S.tab = e.v; X = {}; render(); }, ptab(e) { S.print = e.v; render(); }, print() { window.JWP_DEMO ? toast('En la vista previa no se puede imprimir; en tu servidor abre la impresión.') : print(); },
   slot(e) { const s = slots(S.week).find(s => s.kind + '|' + s.path === e.k); if (s) picker(s); }, pick(e) { const s = P.s; close(); assign([{ kind: s.kind, id: s.id, path: s.path, pid: e.id }], `${pname(e.id)}: ${s.label}`); }, unassign() { const s = P.s; close(); assign([{ kind: s.kind, id: s.id, path: s.path, pid: '' }], 'Asignación quitada'); },
+  pk(e) { S.pk = e.v; render(); }, pfix(e) { S.week = e.w; const s = e.t === 'slot' && slots(e.w).find(s => s.kind + '|' + s.path === e.p); s ? picker(s) : A[e.t]?.({}); },
+  async pcopy(e) { const L = pendRange().filter(g => !S.pk || g.kind === S.pk); try { await navigator.clipboard.writeText('Pendientes de completar\n\n' + pendText(e.i === 'all' ? L : [L[+e.i]])); toast('Lista copiada'); } catch { toast('El navegador no permitió copiar'); } },
   gotalk(e) { S.view = 'semana'; S.week = e.w; S.q = ''; S.filt = 'todos'; render(); scrollTo(0, 0); if (can('wkd')) wkdPanel(); },
   mid: midPanel, wkd: wkdPanel, rm(e, el) { el.closest('.edit>div').remove(); }, up(e, el) { const r = el.closest('.edit>div'); r.previousElementSibling?.before(r); el.focus(); },
   addpart() { addTo('#parts', partRow({ id: uid(), t: 'liv', title: '', min: 15 })); }, addout() { addTo('#outs', outRow({ id: uid() })); }, addaway() { addTo('#aways', awayRow({})); }, addduty() { addTo('#duties', dutyRow({ id: 't' + uid(), n: 1 })); }, addsvc() { addTo('#svcs', svcRow({ id: 's' + uid(), day: 5, time: '09:30', place: '' })); }, addgrp() { addTo('#grps', grpRow({ id: 'g' + uid(), name: '' })); },
@@ -615,7 +646,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const t = e.target, c = t.dataset.c; if (t.name === 'mode' && $('#vis')) $('#vis').hidden = t.value !== 'v';
   if (t.name === 't' && t.closest('#parts')) { const r = t.closest('.edit>div'), ti = $('[name=title]', r); if (!ti.value || Object.values(PT).some(p => p[1] === ti.value)) ti.value = PT[t.value][1]; $('[name=min]', r).value = PT[t.value][2]; }
-  if (c === 'pall') { P.all = t.checked; plist(); } if (c === 'filt') { S.filt = t.value; render(); } if (c === 'nweeks') { S.nweeks = t.value; render(); } if (c === 'pfrom' && t.value) { S.week = monday(t.value); render(); }
+  if (c === 'pall') { P.all = t.checked; plist(); } if (c === 'pf' && t.value) { S.pf = t.value; if (S.pt < S.pf) S.pt = add(S.pf, 27); render(); } if (c === 'pt' && t.value) { S.pt = t.value; if (S.pt < S.pf) S.pf = S.pt; if (days(S.pf, S.pt) > 366) { S.pt = add(S.pf, 366); toast('Se muestra un año como máximo'); } render(); } if (c === 'filt') { S.filt = t.value; render(); } if (c === 'nweeks') { S.nweeks = t.value; render(); } if (c === 'pfrom' && t.value) { S.week = monday(t.value); render(); }
   if (c === 'task') { const id = t.dataset.id, v = t.checked; mut([{ kind: 'cln', id: S.week, fn: d => { const x = d.tasks.find(x => x.id === id); if (x) x.done = v; return d; } }]); }
   if (c === 'nws' && t.files[0]) readNws(t.files[0]);
   if (c === 'restore' && t.files[0]) { let j; try { j = JSON.parse(await t.files[0].text()); } catch {} if (!j?.docs) return toast('El archivo no es un respaldo de JW Programas'); ask('Restaurar respaldo', `Se reemplazará todo por el respaldo del ${String(j.at).slice(0, 10)} (${j.docs.length} registros).`, 'Reemplazar todo', async () => { try { await api('restore', { docs: j.docs }); S.srv = {}; S.rev = 0; await sync(); toast('Respaldo restaurado'); } catch (x) { toast(x.message); } }); }

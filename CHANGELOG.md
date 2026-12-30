@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.3.0 (29 dic 2026)
+**Nuevo**
+- Sección Pendientes: todo lo que falta por cargar o asignar, con pestañas por área y filtro de fechas. Al tocar un pendiente se completa ahí mismo, y la lista se puede copiar como texto.
+
+**Cambios**
+- En el celular, Discursos, Imprimir y Ajustes están en el botón Más.
+
+**Correcciones**
+- Al imprimir varias hojas, el título y el nombre de la congregación salen en todas, no solo en la primera.
+
 ## 0.2.4 (29 dic 2026)
 **Cambios**
 - Programa impreso de fin de semana con color: fecha en una franja, tema y orador resaltados, semanas especiales en dorado. Ya no repite la hora de la reunión.

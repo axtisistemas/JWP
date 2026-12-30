@@ -8,6 +8,7 @@ Aplicación web para programar las asignaciones de la congregación: reunión de
 - **Asignar:** la lista muestra primero a quien lleva más tiempo sin esa asignación y avisa si está fuera o ya tiene algo en la misma reunión.
 - **Completar:** llena los espacios vacíos de una o varias semanas; se puede deshacer.
 - **Programa de entre semana:** se pega el texto de la Guía de actividades y se separan las partes, minutos y canciones.
+- **Pendientes:** lo que falta por completar, por área y fechas; se puede copiar como texto.
 - **Personas:** se importan del CSV de New World Scheduler. No se guardan direcciones, fechas de nacimiento ni notas de NWS.
 - **Avisos:** mensaje de WhatsApp listo por persona; marca a quién ya se avisó y si algo cambió después.
 - **Discursos:** temas y última fecha en que se presentó cada uno.
