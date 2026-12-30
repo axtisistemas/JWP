@@ -3,7 +3,7 @@
 //  JW Programas — interfaz
 //  Datos: S.srv = lo confirmado por el servidor; S.docs = eso + cambios pendientes de guardar.
 // ============================================================
-const APP_V = '0.4.1';
+const APP_V = '0.5.0';
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -517,8 +517,36 @@ V.discursos = () => {
     + (L.length ? `<div class="list">${L.map(x => `<button class="it" data-a="talk" data-no="${h(x.no)}" data-k="t${h(x.no)}" style="flex-wrap:wrap"><b style="width:40px">${h(x.no)}</b><span class="grow" style="flex-basis:200px"><span ${x.s ? 'class="mute"' : ''}>${h(x.title || 'Sin tema capturado')}</span>${x.ref || x.note ? `<small>${h([x.ref, x.note].filter(Boolean).join(' · '))}</small>` : ''}</span>${x.s === 'can' ? '<span class="tag b">Cancelado</span>' : x.p ? `<span class="tag w">${x.s ? 'Pausado' : 'Se pausa'} ${prange(x.p)}</span>` : ''}${x.rev ? `<span class="tag">Revisado ${h(x.rev)}</span>` : ''}${x.next ? `<span class="tag">Programado ${dm(mdate(x.next, 'wkd'))}</span>` : ''}<span class="mute sm">${x.last ? 'Último: ' + tday(x.last) : 'Sin registro'}</span></button>`).join('')}</div>` : `<div class="box"><h2>${ks.length ? 'Ninguno coincide' : 'Sin discursos'}</h2><p>${ks.length ? 'Prueba con otra búsqueda o pestaña.' : 'Agrega tu lista de temas, uno por renglón con su número. Así, al programar basta con escribir el número y verás cuándo se presentó por última vez.'}</p></div>`);
 };
 
+// ---------- Hojitas S-89 ----------
+// El formulario oficial lo carga un administrador (no viene en el repositorio). Se lee la posición de sus campos y se acomodan 4 por hoja carta.
+function slipList(ws) { return ws.flatMap(w => meets(w, 'mid') ? W('mid', w).parts.flatMap((x, i) => PT[x.t][0] === 'M' || x.t === 'br' ? [['a', 'b', 0], ['a2', 'b2', 1]].filter(k => x[k[0]]).map(k => ({ w, x, n: i + 1, a: pname(x[k[0]]), b: x[k[1]] ? pname(x[k[1]]) : '', sala: k[2], f: dlong(mdate(w, 'mid')).replace(/^./, c => c.toUpperCase()) + ' de ' + mdate(w, 'mid').slice(0, 4) })) : []) : []); }
+const SALA = ['Sala principal', 'Sala auxiliar núm. 1'];
+const pdfLib = () => window.PDFLib ? Promise.resolve(window.PDFLib) : new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'vendor/pdf-lib.min.js?v=1.17.1'; e.onload = () => ok(window.PDFLib); e.onerror = () => no(new Error('No se pudo cargar el generador de PDF')); document.head.append(e); });
+async function s89Read(b64) { // documento y posición de los 4 renglones y las casillas, de arriba abajo
+  const L = await pdfLib(), doc = await L.PDFDocument.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0))), tx = [], ck = [];
+  const N = n => L.PDFName.of(n), an = doc.getPage(0).node.Annots(); // se leen de la página: en el S-89 los campos no vienen en el índice del formulario
+  for (let i = 0; an && i < an.size(); i++) { const o = an.lookup(i, L.PDFDict), ft = String(o.lookup(N('FT')) || o.lookup(N('Parent'))?.lookup?.(N('FT')) || ''), R = o.lookup(N('Rect'), L.PDFArray).asRectangle(); if (ft === '/Tx') tx.push(R); else if (ft === '/Btn') ck.push(R); }
+  tx.sort((a, b) => b.y - a.y); ck.sort((a, b) => b.y - a.y);
+  if (doc.getPageCount() !== 1 || tx.length !== 4 || ck.length < 2) throw new Error('Ese PDF no parece el formulario S-89 individual con campos para llenar.');
+  return { L, doc, tx, ck };
+}
+async function s89Pdf(list, b64) {
+  const { L, doc, tx, ck } = await s89Read(b64), out = await L.PDFDocument.create(), [tpl] = await out.embedPdf(doc, [0]), font = await out.embedFont(L.StandardFonts.HelveticaBold), W0 = 612, H0 = 792, cw = W0 / 2, ch = H0 / 2, k = Math.min((cw - 14) / tpl.width, (ch - 14) / tpl.height), ink = L.rgb(.05, .15, .35);
+  const safe = t => [...t].map(c => { try { font.encodeText(c); return c; } catch { return c.normalize('NFD').replace(/[^ -~]/g, '') || '?'; } }).join('');
+  out.setTitle('Asignaciones S-89');
+  list.forEach((s, i) => {
+    const q = i % 4, pg = q ? out.getPage(out.getPageCount() - 1) : out.addPage([W0, H0]), x0 = (q % 2) * cw + (cw - tpl.width * k) / 2, y0 = (q < 2 ? ch : 0) + (ch - tpl.height * k) / 2;
+    if (!q) for (const l of [[{ x: cw, y: 0 }, { x: cw, y: H0 }], [{ x: 0, y: ch }, { x: W0, y: ch }]]) pg.drawLine({ start: l[0], end: l[1], thickness: .5, color: L.rgb(.6, .6, .6), dashArray: [3, 4] }); // guía de corte
+    pg.drawPage(tpl, { x: x0, y: y0, xScale: k, yScale: k });
+    [s.a, s.b, s.f, String(s.n)].forEach((t, j) => { const b = tx[j], v = safe(t); let z = 11 * k; while (z > 5 && font.widthOfTextAtSize(v, z) > b.width * k - 4) z -= .25; pg.drawText(v, { x: x0 + b.x * k + 3, y: y0 + b.y * k + 2.8 * k, size: z, font, color: ink }); });
+    const c = ck[s.sala], X = x0 + c.x * k, Y = y0 + c.y * k, S1 = c.width * k, ln = (a, b) => pg.drawLine({ start: { x: X + a[0] * S1, y: Y + a[1] * S1 }, end: { x: X + b[0] * S1, y: Y + b[1] * S1 }, thickness: 1.8, color: ink, lineCap: L.LineCapStyle.Round });
+    ln([.22, .5], [.43, .25]); ln([.43, .25], [.82, .8]);
+  });
+  return out.save();
+}
+
 // ---------- Vista: imprimir ----------
-const PR = { mid: 'Entre semana', wkd: 'Fin de semana', dut: 'Tareas', svc: 'Predicación', cln: 'Limpieza', slip: 'Hojitas de asignación' };
+const PR = { mid: 'Entre semana', wkd: 'Fin de semana', dut: 'Tareas', svc: 'Predicación', cln: 'Limpieza', slip: 'Asignaciones S-89' };
 V.imprimir = () => {
   const ws = [...Array(+S.nweeks)].map((_, i) => add(S.week, i * 7)), c = cfg(), nm = id => id ? h(pname(id)) : '';
   const sheet = (t, b) => `<article class="sheet"><table class="pg"><thead><tr><th><div class="top"><h2>${t}</h2><b>${h(c.cong)}</b></div></th></tr></thead><tbody><tr><td>${b}</td></tr></tbody></table></article>` /* el thead se repite en cada hoja impresa */, wk = (w, d, b) => `<section class="week ${D('wk', w)?.type ? 'sp' : ''}"><h3>${h(d)}${D('wk', w)?.type ? '<span> · ' + h(WTYPE[D('wk', w).type]) + '</span>' : ''}</h3>${b}</section>`;
@@ -533,9 +561,11 @@ V.imprimir = () => {
   if (S.print === 'dut') body = sheet('Tareas en las reuniones', `<table><thead><tr><th>Fecha</th>${c.duties.map(t => `<th>${h(t.name)}</th>`).join('')}</tr></thead><tbody>${ws.flatMap(w => (c.dutyWeek ? ['w'] : ['mid', 'wkd']).filter(m => m === 'w' || meets(w, m)).map(m => `<tr style="break-inside:avoid"><td><b>${m === 'w' ? h(wlabel(w)) : h(DIAS[(pd(mdate(w, m)).getUTCDay() + 6) % 7].slice(0, 3)) + ' ' + dm(mdate(w, m))}</b></td>${c.duties.map(t => `<td>${[...Array(t.n)].map((_, i) => nm(W('dut', w)[m]?.[t.id + i])).filter(Boolean).join('<br>')}</td>`).join('')}</tr>`)).join('')}</tbody></table>`);
   if (S.print === 'svc') body = sheet('Salidas al servicio', ws.map(w => wk(w, wlabel(w), `<table>${[...W('svc', w).items].sort((a, b) => a.day - b.day || a.time.localeCompare(b.time)).map(i => `<tr><td style="width:34%">${h(DIAS[i.day])} ${dm(add(w, +i.day))}, ${h(i.time)}</td><td>${h(i.place)}</td><td class="n">${nm(i.cond)}</td></tr>`).join('')}</table>`)).join(''));
   if (S.print === 'cln') body = sheet('Limpieza y mantenimiento', `<table>${ws.map(w => { const d = W('cln', w); return `<tr><td style="width:36%"><b>${h(wlabel(w))}</b></td><td>${h((d.g || []).map(g => D('grp', g)?.name).filter(Boolean).join(', '))}</td><td>${(d.tasks || []).map(t => h(t.title) + (t.who ? ': <b>' + nm(t.who) + '</b>' : '')).join('<br>')}</td></tr>`; }).join('')}</table>`);
-  if (S.print === 'slip') { const L = ws.flatMap(w => meets(w, 'mid') ? W('mid', w).parts.flatMap(x => PT[x.t][0] === 'M' || x.t === 'br' ? [['a', 'b', 'Sala principal'], ['a2', 'b2', 'Sala auxiliar']].filter(k => x[k[0]]).map(k => ({ w, x, a: x[k[0]], b: x[k[1]], r: k[2] })) : []) : []);
-    body = `<article class="sheet">${L.length ? `<div class="slips">${L.map(s => `<div class="slip"><h3>Asignación para la reunión</h3><p><b>Nombre:</b> ${nm(s.a)}</p>${s.b ? `<p><b>Ayudante:</b> ${nm(s.b)}</p>` : ''}<p><b>Fecha:</b> ${h(dlong(mdate(s.w, 'mid')))}</p><p><b>Asignación:</b> ${h(s.x.title)}</p>${s.x.note ? `<p><b>Detalle:</b> ${h(s.x.note)}</p>` : ''}<p><b>Lugar:</b> ${s.r}</p></div>`).join('')}</div>` : '<p>No hay asignaciones de estudiantes en estas semanas.</p>'}</article>`; }
-  return `<div class="head"><h1 class="grow">Imprimir</h1><div class="row"><label class="row sm">Desde <input type="date" data-c="pfrom" value="${S.week}" style="width:160px"></label><select data-c="nweeks" aria-label="Semanas" style="width:140px">${opts({ 1: '1 semana', 2: '2 semanas', 4: '4 semanas', 5: '5 semanas', 8: '8 semanas', 13: '3 meses' }, S.nweeks)}</select><button class="btn p" data-a="print">Imprimir o guardar PDF</button></div></div><div class="tabs noprint">${Object.entries(PR).map(([k, n]) => `<button class="${S.print === k ? 'on' : ''}" data-a="ptab" data-v="${k}">${n}</button>`).join('')}</div>${body}`;
+  const F89 = D('cfg', 's89'), slips = S.print === 'slip' ? slipList(ws) : [];
+  if (S.print === 'slip') { const up = `<input type="file" accept="application/pdf" data-c="s89" aria-label="Formulario S-89 en PDF">`;
+    body = !F89 ? `<div class="box"><h2>Carga el formulario S-89</h2><p>${S.user.admin ? 'Se hace una sola vez. Usa el PDF individual con campos para llenar; se guarda solo en tu servidor.' : 'Pídele a un administrador que lo cargue aquí.'}</p>${S.user.admin ? up : ''}</div>`
+      : `<p class="mute" style="margin-bottom:12px">${slips.length ? `<b>${slips.length} asignaciones en ${Math.ceil(slips.length / 4)} ${slips.length > 4 ? 'hojas' : 'hoja'}</b>, 4 por hoja carta. Al imprimir elige tamaño real o 100 %.` : 'No hay asignaciones de estudiantes en estas semanas.'}</p>${slips.length ? `<div class="list">${slips.map(s => `<div class="it" style="flex-wrap:wrap"><b style="width:34px">${s.n}</b><span class="grow" style="flex-basis:220px"><b>${h(s.a)}</b>${s.b ? ' <span class="mute">con</span> ' + h(s.b) : ''}<small>${h(s.x.title || PT[s.x.t][1])}</small></span><span class="mute sm">${h(s.f)}${c.aux ? ', ' + SALA[s.sala].toLowerCase() : ''}</span></div>`).join('')}</div>` : ''}${S.user.admin ? `<details style="margin-top:16px"><summary>Cambiar el formulario S-89</summary><div style="margin-top:10px;max-width:420px">${up}</div></details>` : ''}`; }
+  return `<div class="head"><h1 class="grow">Imprimir</h1><div class="row"><label class="row sm">Desde <input type="date" data-c="pfrom" value="${S.week}" style="width:160px"></label><select data-c="nweeks" aria-label="Semanas" style="width:140px">${opts({ 1: '1 semana', 2: '2 semanas', 4: '4 semanas', 5: '5 semanas', 8: '8 semanas', 13: '3 meses' }, S.nweeks)}</select>${S.print !== 'slip' ? '<button class="btn p" data-a="print">Imprimir o guardar PDF</button>' : F89 && slips.length ? '<button class="btn p" data-a="p89">Abrir PDF para imprimir</button>' : ''}</div></div><div class="tabs noprint">${Object.entries(PR).map(([k, n]) => `<button class="${S.print === k ? 'on' : ''}" data-a="ptab" data-v="${k}">${n}</button>`).join('')}</div>${body}`;
 };
 
 // ---------- Vista: ajustes ----------
@@ -571,6 +601,11 @@ const A = {
   more() { panel('Más', `Versión ${APP_V}`, NAV.slice(4).map(([k, n]) => `<button class="cand" data-a="go" data-v="${k}"><span style="width:24px;color:var(--acc)">${ico(k)}</span><b>${n}</b></button>`).join('')); },
   close, yes() { const f = yes; close(); f(); }, go(e) { $('#layer').innerHTML = ''; S.view = e.v; S.q = ''; S.filt = 'todos'; X = {}; render(); scrollTo(0, 0); }, week(e) { S.week = e.w; render(); }, mv(e) { S.week = +e.n ? add(S.week, +e.n) : monday(today()); render(); },
   jump(e) { $('#a-' + e.v).scrollIntoView({ behavior: 'smooth' }); }, tab(e) { S.tab = e.v; X = {}; render(); }, ptab(e) { S.print = e.v; render(); }, print() { window.JWP_DEMO ? toast('En la vista previa no se puede imprimir; en tu servidor abre la impresión.') : print(); },
+  async p89(e, el) {
+    const L = slipList([...Array(+S.nweeks)].map((_, i) => add(S.week, i * 7))), win = window.JWP_DEMO ? null : open('', '_blank'); el.disabled = true; // la ventana se abre antes para que el navegador no la bloquee
+    try { const u = URL.createObjectURL(new Blob([await s89Pdf(L, D('cfg', 's89').pdf)], { type: 'application/pdf' })); if (win) win.location = u; else { const a = document.createElement('a'); a.href = u; a.download = 'Asignaciones S-89.pdf'; a.click(); } }
+    catch (x) { win?.close(); toast(x.message); } el.disabled = false;
+  },
   slot(e) { const s = slots(S.week).find(s => s.kind + '|' + s.path === e.k); if (s) picker(s); }, pick(e) { const s = P.s; close(); assign([{ kind: s.kind, id: s.id, path: s.path, pid: e.id }], `${pname(e.id)}: ${s.label}`); }, unassign() { const s = P.s; close(); assign([{ kind: s.kind, id: s.id, path: s.path, pid: '' }], 'Asignación quitada'); },
   pk(e) { S.pk = e.v; render(); }, pfix(e) { S.week = e.w; const s = e.t === 'slot' && slots(e.w).find(s => s.kind + '|' + s.path === e.p); s ? picker(s) : A[e.t]?.({}); },
   async pcopy(e) { const L = pendRange().filter(g => !S.pk || g.kind === S.pk); try { await navigator.clipboard.writeText('Pendientes de completar\n\n' + pendText(e.i === 'all' ? L : [L[+e.i]])); toast('Lista copiada'); } catch { toast('El navegador no permitió copiar'); } },
@@ -660,6 +695,11 @@ document.addEventListener('change', async e => {
   if (t.name === 't' && t.closest('#parts')) { const r = t.closest('.edit>div'), ti = $('[name=title]', r); if (!ti.value || Object.values(PT).some(p => p[1] === ti.value)) ti.value = PT[t.value][1]; $('[name=min]', r).value = PT[t.value][2]; }
   if (c === 'pall') { P.all = t.checked; plist(); } if (c === 'pf' && t.value) { S.pf = t.value; if (S.pt < S.pf) S.pt = add(S.pf, 27); render(); } if (c === 'pt' && t.value) { S.pt = t.value; if (S.pt < S.pf) S.pf = S.pt; if (days(S.pf, S.pt) > 366) { S.pt = add(S.pf, 366); toast('Se muestra un año como máximo'); } render(); } if (c === 'filt') { S.filt = t.value; render(); } if (c === 'nweeks') { S.nweeks = t.value; render(); } if (c === 'pfrom' && t.value) { S.week = monday(t.value); render(); }
   if (c === 'task') { const id = t.dataset.id, v = t.checked; mut([{ kind: 'cln', id: S.week, fn: d => { const x = d.tasks.find(x => x.id === id); if (x) x.done = v; return d; } }]); }
+  if (c === 's89' && t.files[0]) {
+    if (t.files[0].size > 140000) return toast('El archivo es demasiado grande para ser el S-89 individual.');
+    try { let b = ''; for (const x of new Uint8Array(await t.files[0].arrayBuffer())) b += String.fromCharCode(x); const pdf = btoa(b); await s89Read(pdf); mut([{ kind: 'cfg', id: 's89', fn: () => ({ pdf }) }]); toast('Formulario S-89 guardado'); }
+    catch (x) { toast(/^Ese PDF/.test(x.message) ? x.message : 'No se pudo leer ese PDF como formulario S-89.'); }
+  }
   if (c === 'restore' && t.files[0]) { let j; try { j = JSON.parse(await t.files[0].text()); } catch {} if (!j?.docs) return toast('El archivo no es un respaldo de JW Programas'); ask('Restaurar respaldo', `Se reemplazará todo por el respaldo del ${String(j.at).slice(0, 10)} (${j.docs.length} registros).`, 'Reemplazar todo', async () => { try { await api('restore', { docs: j.docs }); S.srv = {}; S.rev = 0; await sync(); toast('Respaldo restaurado'); } catch (x) { toast(x.message); } }); }
 });
 addEventListener('beforeunload', e => { if (S.pend.length) e.preventDefault(); });

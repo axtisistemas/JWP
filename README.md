@@ -12,7 +12,7 @@ Aplicación web para programar las asignaciones de la congregación: reunión de
 - **Personas:** asignaciones que puede tener cada quien, grupo, teléfono y fechas en que no está disponible.
 - **Avisos:** mensaje de WhatsApp listo por persona; marca a quién ya se avisó y si algo cambió después.
 - **Discursos:** temas, última fecha en que se presentó cada uno y su estado (disponible, pausado, cancelado, versión revisada) con carta, notas e historial.
-- **Imprimir:** programas, tareas y hojitas de asignación, en papel o PDF.
+- **Imprimir:** programas y tareas, en papel o PDF, y asignaciones S-89, 4 por hoja (el PDF del formulario se carga en la app; no viene en el repositorio).
 - **Ajustes:** reuniones, tareas, grupos, encargados, respaldo, actividad y actualizaciones desde GitHub.
 
 ## Instalación en HestiaCP

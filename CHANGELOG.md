@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.5.0 (29 dic 2026)
+**Nuevo**
+- Asignaciones de estudiantes en el formulario S-89, 4 por hoja carta: nombre, ayudante, fecha, número de intervención y sala. El administrador carga el PDF del formulario una sola vez en Imprimir → Asignaciones S-89.
+
 ## 0.4.1 (29 dic 2026)
 **Cambios**
 - Las pausas de bosquejos tienen fecha «Desde» y «Hasta». Solo se bloquea en esas fechas y se puede programar una pausa futura.

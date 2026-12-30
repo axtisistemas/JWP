@@ -8,3 +8,5 @@ app/data/respaldos/
 dist/
 .DS_Store
 __pycache__/
+# Formularios de la organización: se cargan en la app, no van al repositorio
+*.pdf
