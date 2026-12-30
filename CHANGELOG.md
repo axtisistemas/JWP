@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.5.2 (29 dic 2026)
+**Cambios**
+- Al editar el programa de entre semana, cada parte muestra su número y se mueve con flechas para subir o bajar dentro de su sección. Si se cambia el tipo a otra sección, la parte pasa sola a esa sección.
+
 ## 0.5.1 (29 dic 2026)
 **Cambios**
 - Nuevo formato impreso de entre semana, a juego con el de fin de semana: hora, parte, sala auxiliar y auditorio principal; estudiante y ayudante en renglones separados. Caben dos semanas por hoja carta.

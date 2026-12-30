@@ -3,7 +3,7 @@
 //  JW Programas — interfaz
 //  Datos: S.srv = lo confirmado por el servidor; S.docs = eso + cambios pendientes de guardar.
 // ============================================================
-const APP_V = '0.5.1';
+const APP_V = '0.5.2';
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -345,13 +345,18 @@ function plist() {
 }
 
 // ---------- Paneles de cada área ----------
-const partRow = x => `<div data-id="${h(x.id)}"><select name="t" aria-label="Tipo de parte" style="flex:1 1 210px">${opts(Object.fromEntries(Object.entries(PT).map(([k, v]) => [k, SECS[v[0]][0].split(' ')[0] + ': ' + (k === 'liv' ? 'parte' : v[1])])), x.t)}</select><input name="min" type="number" min="1" max="60" value="${h(x.min)}" aria-label="Minutos" style="width:78px"><button type="button" class="btn s" data-a="up" aria-label="Subir">↑</button><button type="button" class="btn s d" data-a="rm">Quitar</button><input name="title" value="${h(x.title)}" placeholder="Título" aria-label="Título" style="flex:1 1 100%"><input name="note" value="${h(x.note || '')}" placeholder="Detalle (lección, escenario)" aria-label="Detalle" style="flex:1 1 60%">${`<label class="c sm"><input type="checkbox" name="solo" ${x.solo ? 'checked' : ''}>Sin ayudante (discurso)</label>`}</div>`;
+const psec = e => e && PT[$('[name=t]', e).value][0];
+function renum() { // número de cada parte; las flechas solo mueven dentro de la sección
+  $$('#parts>div').forEach((e, i) => { $('.pn', e).textContent = i + 1 + '.'; $('[data-a=up]', e).disabled = psec(e.previousElementSibling) !== psec(e); $('[data-a=down]', e).disabled = psec(e.nextElementSibling) !== psec(e); });
+}
+const partRow = x => `<div data-id="${h(x.id)}"><b class="pn"></b><select name="t" aria-label="Tipo de parte" style="flex:1 1 210px">${opts(Object.fromEntries(Object.entries(PT).map(([k, v]) => [k, SECS[v[0]][0].split(' ')[0] + ': ' + (k === 'liv' ? 'parte' : v[1])])), x.t)}</select><input name="min" type="number" min="1" max="60" value="${h(x.min)}" aria-label="Minutos" style="width:78px"><button type="button" class="btn s" data-a="up" aria-label="Subir">↑</button><button type="button" class="btn s" data-a="down" aria-label="Bajar">↓</button><button type="button" class="btn s d" data-a="rm">Quitar</button><input name="title" value="${h(x.title)}" placeholder="Título" aria-label="Título" style="flex:1 1 100%"><input name="note" value="${h(x.note || '')}" placeholder="Detalle (lección, escenario)" aria-label="Detalle" style="flex:1 1 60%">${`<label class="c sm"><input type="checkbox" name="solo" ${x.solo ? 'checked' : ''}>Sin ayudante (discurso)</label>`}</div>`;
 function midPanel() {
   const d = W('mid', S.week);
   panel('Programa de entre semana', wlabel(S.week, true), `<form data-f="mid" id="fm" class="stack">
     <details ${D('mid', S.week) ? '' : 'open'}><summary><b>Pegar el programa</b></summary><p class="mute sm" style="margin:8px 0">Copia la semana de la Guía de actividades (JW Library o jw.org), pégala aquí y pulsa Leer. Revisa el resultado antes de guardar.</p><textarea id="paste" aria-label="Texto del programa"></textarea><button type="button" class="btn s" data-a="parse" style="margin-top:8px">Leer</button></details>
     <div class="grid2">${fld('Lectura semanal', 'reading', d.reading)}<div class="row" style="flex-wrap:nowrap">${[0, 1, 2].map(i => fld('Canción ' + (i + 1), 's' + i, d.songs?.[i], 'number', 'min="1" max="200"')).join('')}</div></div>
     <div class="edit" id="parts">${d.parts.map(partRow).join('')}</div><button type="button" class="btn" data-a="addpart">Agregar parte</button></form>`, '<button class="btn p" form="fm">Guardar programa</button>', true);
+  renum();
 }
 function parseMid(txt) { // texto copiado de la Guía de actividades
   const L = txt.split(/\r?\n/).map(x => x.replace(/\u00a0/g, ' ').trim()).filter(Boolean), r = { songs: [], reading: '', parts: [] }; let sec = '';
@@ -618,12 +623,13 @@ const A = {
   tf(e) { S.tf = e.v; render(); }, talk(e) { talkPanel(e.no); }, talkdel(e) { ask('Quitar bosquejo ' + e.no, 'Se quita de tu lista junto con sus notas e historial. Si solo ya no se debe usar, es mejor marcarlo como Cancelado.', 'Quitar', () => mut([{ kind: 'talk', id: e.no, fn: () => null }])); },
   tconv() { const L = Object.entries(S.docs.talk || {}).filter(([, d]) => NOUSAR.test(d.title)); mut(L.flatMap(([no, d]) => talkSave(no, { title: d.title.replace(NOUSAR, ' ').trim(), st: d.st || 'pau', ...(d.st ? {} : { from: today() }) }))); toast(`${L.length} bosquejos pausados`); },
   gotalk(e) { S.view = 'semana'; S.week = e.w; S.q = ''; S.filt = 'todos'; render(); scrollTo(0, 0); if (can('wkd')) wkdPanel(); },
-  mid: midPanel, wkd: wkdPanel, rm(e, el) { el.closest('.edit>div').remove(); }, up(e, el) { const r = el.closest('.edit>div'); r.previousElementSibling?.before(r); el.focus(); },
-  addpart() { addTo('#parts', partRow({ id: uid(), t: 'liv', title: '', min: 15 })); }, addout() { addTo('#outs', outRow({ id: uid() })); }, addaway() { addTo('#aways', awayRow({})); }, addduty() { addTo('#duties', dutyRow({ id: 't' + uid(), n: 1 })); }, addsvc() { addTo('#svcs', svcRow({ id: 's' + uid(), day: 5, time: '09:30', place: '' })); }, addgrp() { addTo('#grps', grpRow({ id: 'g' + uid(), name: '' })); },
+  mid: midPanel, wkd: wkdPanel, rm(e, el) { el.closest('.edit>div').remove(); renum(); },
+  up(e, el) { const r = el.closest('.edit>div'), o = r.previousElementSibling; if (o) o.before(r); moved(r, el, 'down'); }, down(e, el) { const r = el.closest('.edit>div'), o = r.nextElementSibling; if (o) o.after(r); moved(r, el, 'up'); },
+  addpart() { addTo('#parts', partRow({ id: uid(), t: 'liv', title: '', min: 15 })); renum(); }, addout() { addTo('#outs', outRow({ id: uid() })); }, addaway() { addTo('#aways', awayRow({})); }, addduty() { addTo('#duties', dutyRow({ id: 't' + uid(), n: 1 })); }, addsvc() { addTo('#svcs', svcRow({ id: 's' + uid(), day: 5, time: '09:30', place: '' })); }, addgrp() { addTo('#grps', grpRow({ id: 'g' + uid(), name: '' })); },
   parse() {
     const r = parseMid($('#paste').value); if (!r.parts.length) return toast('No encontré partes en ese texto. Debe incluir los títulos de sección y las partes numeradas.');
     const old = W('mid', S.week).parts, used = {}; for (const x of r.parts) { const L = old.filter(o => o.t === x.t), o = L[used[x.t] = (used[x.t] ?? -1) + 1]; if (o) x.id = o.id; } // conserva a los ya asignados
-    $('#parts').innerHTML = r.parts.map(partRow).join(''); const f = $('#fm'); f.reading.value = r.reading; r.songs.forEach((s, i) => f['s' + i].value = s); toast(`${r.parts.length} partes leídas. Revísalas y guarda.`);
+    $('#parts').innerHTML = r.parts.map(partRow).join(''); renum(); const f = $('#fm'); f.reading.value = r.reading; r.songs.forEach((s, i) => f['s' + i].value = s); toast(`${r.parts.length} partes leídas. Revísalas y guarda.`);
   },
   tpick(e) { const f = $('#fw'); f.no.value = e.no; f.title.value = D('talk', e.no).title; $('#topts').innerHTML = ''; talkMsg(); f.title.focus(); },
   tcust(e, el) { const on = !isCust(), f = $('#fw'); el.setAttribute('aria-pressed', on); $('#topts').innerHTML = ''; if (!on && !(D('talk', f.no.value) && norm(D('talk', f.no.value).title) === norm(f.title.value))) { f.no.value = ''; f.title.value = ''; } talkMsg(); f.title.focus(); },
@@ -646,6 +652,7 @@ const A = {
   async bak() { try { const r = await api('backup'), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' })); a.download = `respaldo-jwprogramas-${today()}.json`; a.click(); } catch (e) { toast(e.message); } },
   async logout() { try { await api('logout'); } catch {} location.reload(); } };
 const grpPick = (t, f, on) => panel(t, wlabel(S.week, true), all('grp').length ? `<form data-f="${f}" id="fc">${all('grp').sort((a, b) => cmp(a.name, b.name)).map(g => chk(g.name, 'g', g.id, on?.includes(g.id))).join('')}</form>` : '<p class="empty">Primero da de alta los grupos en Ajustes.</p>', all('grp').length ? '<button class="btn p" form="fc">Guardar</button>' : '');
+const moved = (r, el, other) => { renum(); r.scrollIntoView({ block: 'nearest' }); (el.disabled ? $(`[data-a=${other}]`, r) : el).focus({ preventScroll: true }); };
 const taskRow = t => `<div data-id="${h(t.id)}"><input name="title" value="${h(t.title)}" placeholder="Ej.: revisar extintores" aria-label="Trabajo" style="flex:1 1 200px"><button type="button" class="btn s d" data-a="rm">Quitar</button></div>`;
 const keep = (L, id) => L?.find(x => x.id === id) || {};
 const F = {
@@ -698,7 +705,9 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target, c = t.dataset.c; if (t.name === 'st' && $('#tun')) { $('#tun').hidden = t.value !== 'pau'; if (t.value === 'pau' && !t.form.from.value && !t.form.until.value) t.form.from.value = today(); } if (t.name === 'mode' && $('#vis')) $('#vis').hidden = t.value !== 'v';
-  if (t.name === 't' && t.closest('#parts')) { const r = t.closest('.edit>div'), ti = $('[name=title]', r); if (!ti.value || Object.values(PT).some(p => p[1] === ti.value)) ti.value = PT[t.value][1]; $('[name=min]', r).value = PT[t.value][2]; }
+  if (t.name === 't' && t.closest('#parts')) { const r = t.closest('.edit>div'), ti = $('[name=title]', r); if (!ti.value || Object.values(PT).some(p => p[1] === ti.value)) ti.value = PT[t.value][1]; $('[name=min]', r).value = PT[t.value][2];
+    const O = 'TMV', k = O.indexOf(psec(r)), L = $$('#parts>div').filter(x => x !== r), a = L.filter(x => O.indexOf(psec(x)) <= k).pop(), pv = r.previousElementSibling, nx = r.nextElementSibling; // si cambió de sección, pasa al final de la nueva
+    if ((pv && O.indexOf(psec(pv)) > k) || (nx && O.indexOf(psec(nx)) < k)) { a ? a.after(r) : L[0].before(r); r.scrollIntoView({ block: 'nearest' }); } renum(); }
   if (c === 'pall') { P.all = t.checked; plist(); } if (c === 'pf' && t.value) { S.pf = t.value; if (S.pt < S.pf) S.pt = add(S.pf, 27); render(); } if (c === 'pt' && t.value) { S.pt = t.value; if (S.pt < S.pf) S.pf = S.pt; if (days(S.pf, S.pt) > 366) { S.pt = add(S.pf, 366); toast('Se muestra un año como máximo'); } render(); } if (c === 'filt') { S.filt = t.value; render(); } if (c === 'nweeks') { S.nweeks = t.value; render(); } if (c === 'pfrom' && t.value) { S.week = monday(t.value); render(); }
   if (c === 'task') { const id = t.dataset.id, v = t.checked; mut([{ kind: 'cln', id: S.week, fn: d => { const x = d.tasks.find(x => x.id === id); if (x) x.done = v; return d; } }]); }
   if (c === 's89' && t.files[0]) {

@@ -88,6 +88,8 @@ button.it:hover{background:var(--accbg)} .it b{font-weight:650} .it small{displa
 .pend{padding:14px 18px 16px;margin-bottom:12px} .pend header{display:flex;gap:12px;align-items:center;margin-bottom:10px} .pend h2{font-size:18px;margin:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px} .chips button{min-height:38px;padding:6px 13px;border-radius:10px;background:var(--warnbg);color:var(--warn);font-weight:600;font-size:15px;line-height:1.25;text-align:left} .chips button:not(:disabled):hover{box-shadow:inset 0 0 0 2px currentColor} .chips button:disabled{cursor:default}
 
+.pn{width:26px;font-size:17px}
+
 /* panel lateral */
 .veil{position:fixed;inset:0;background:rgba(8,25,30,.5);z-index:50;display:flex;justify-content:flex-end}
 .panel{background:var(--card);width:min(480px,100%);height:100dvh;display:flex;flex-direction:column;animation:in .18s ease-out}
