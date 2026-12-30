@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.4.0 (29 dic 2026)
+**Nuevo**
+- Control de bosquejos: cada uno puede estar disponible, pausado (con fecha opcional) o cancelado, e indicar la versión revisada que debe usarse, con carta o formulario, notas e historial de cambios.
+- Los pausados y cancelados no se ofrecen al programar. Si ya estaban programados, aparecen en Pendientes para cambiarlos.
+- Botón para convertir en pausados los que tenían «No usar» en el nombre.
+- Si cambia el tema de un bosquejo, se actualiza en las semanas ya programadas y se conserva el nombre anterior en el historial.
+
+**Cambios**
+- Se quitó la importación de personas desde NWS.
+
 ## 0.3.0 (29 dic 2026)
 **Nuevo**
 - Sección Pendientes: todo lo que falta por cargar o asignar, con pestañas por área y filtro de fechas. Al tocar un pendiente se completa ahí mismo, y la lista se puede copiar como texto.

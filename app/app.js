@@ -3,7 +3,7 @@
 //  JW Programas — interfaz
 //  Datos: S.srv = lo confirmado por el servidor; S.docs = eso + cambios pendientes de guardar.
 // ============================================================
-const APP_V = '0.3.0';
+const APP_V = '0.4.0';
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -36,15 +36,15 @@ const PT = { // partes de la reunión de entre semana
   ic: ['M', 'Empiece conversaciones', 3], rv: ['M', 'Haga revisitas', 4], bs: ['M', 'Haga discípulos', 5], ex: ['M', 'Explique sus creencias', 4], st: ['M', 'Discurso', 5],
   liv: ['V', 'Nuestra vida cristiana', 15], cbs: ['V', 'Estudio bíblico de la congregación', 30] };
 const SECS = { T: ['Tesoros de la Biblia', 't'], M: ['Seamos mejores maestros', 'm'], V: ['Nuestra vida cristiana', 'v'] };
-const QUAL = { // [nombre, columna de NWS, área]
-  chair: ['Presidente', 'UseForChairman', 'mid'], auxc: ['Consejero auxiliar', 'UseForAuxiliaryCounselor', 'mid'], pray: ['Oraciones', 'UseForPrayers', 'mid'],
-  ttalk: ['Discurso de Tesoros', 'UseForTreasuresTalk', 'mid'], gems: ['Perlas escondidas', 'UseForTreasuresGems', 'mid'], br: ['Lectura de la Biblia', 'UseForTreasuresBR', 'mid'],
-  ic: ['Empiece conversaciones', 'UseForApplyIC', 'mid'], rv: ['Haga revisitas', 'UseForApplyRV', 'mid'], bs: ['Haga discípulos', 'UseForApplyBS', 'mid'],
-  ex: ['Explique sus creencias', 'UseForApplyExplaining', 'mid'], st: ['Discurso de estudiante', 'UseForApplyStudentTalk', 'mid'], as: ['Ayudante', 'UseForApplyAssistant', 'mid'],
-  liv: ['Partes de Vida cristiana', 'UseForLivingParts', 'mid'], cbs: ['Conductor del estudio', 'UseForCBS', 'mid'], cbsr: ['Lector del estudio', 'UseForCBSReader', 'mid'],
-  wchair: ['Presidente', 'UseForWeekendChairman', 'wkd'], talk: ['Discurso público (local)', 'UseForPublicTalksLocal', 'wkd'], out: ['Discurso público (sale)', 'UseForPublicTalksAway', 'wkd'],
-  wtc: ['Conductor de La Atalaya', '', 'wkd'], wtr: ['Lector de La Atalaya', 'UseForWatchtowerReader', 'wkd'], hosp: ['Hospitalidad', 'UseForHospitality', 'wkd'],
-  svc: ['Dirigir salida al servicio', 'UseForConductFSGroups', 'svc'], mnt: ['Mantenimiento', 'UseForMaintenance', 'cln'] };
+const QUAL = { // [nombre, área]
+  chair: ['Presidente', 'mid'], auxc: ['Consejero auxiliar', 'mid'], pray: ['Oraciones', 'mid'],
+  ttalk: ['Discurso de Tesoros', 'mid'], gems: ['Perlas escondidas', 'mid'], br: ['Lectura de la Biblia', 'mid'],
+  ic: ['Empiece conversaciones', 'mid'], rv: ['Haga revisitas', 'mid'], bs: ['Haga discípulos', 'mid'],
+  ex: ['Explique sus creencias', 'mid'], st: ['Discurso de estudiante', 'mid'], as: ['Ayudante', 'mid'],
+  liv: ['Partes de Vida cristiana', 'mid'], cbs: ['Conductor del estudio', 'mid'], cbsr: ['Lector del estudio', 'mid'],
+  wchair: ['Presidente', 'wkd'], talk: ['Discurso público (local)', 'wkd'], out: ['Discurso público (sale)', 'wkd'],
+  wtc: ['Conductor de La Atalaya', 'wkd'], wtr: ['Lector de La Atalaya', 'wkd'], hosp: ['Hospitalidad', 'wkd'],
+  svc: ['Dirigir salida al servicio', 'svc'], mnt: ['Mantenimiento', 'cln'] };
 const PRIV = { a: 'Anciano', s: 'Siervo ministerial', p: 'Publicador', n: 'Publicador no bautizado', e: 'Estudiante' };
 const WTYPE = { '': 'Normal', co: 'Visita del superintendente', asm: 'Asamblea (sin reuniones)', mem: 'Conmemoración' };
 const DEF = { cong: '', midDay: 3, midTime: '19:30', wkdDay: 6, wkdTime: '10:00', aux: false, co: '', dutyWeek: false, hospBy: 'p', hospLocal: true,
@@ -127,9 +127,13 @@ const gnames = L => (L || []).map(g => D('grp', g)?.name).filter(Boolean).join('
 const coName = () => cfg().co || 'Superintendente de circuito';
 const outDate = (w, o) => o.day === undefined || o.day === '' ? mdate(w, 'wkd') : add(w, +o.day);
 // Datos que faltan para dar por completo un discurso (el teléfono es opcional)
-const talkMiss = d => [d.mode === 'v' && !d.vname && 'nombre del visitante', d.mode === 'v' && !d.vcong && 'congregación', !d.no && !d.title && 'bosquejo'].filter(Boolean);
+const TST = { '': 'Disponible', pau: 'Pausado', can: 'Cancelado' };
+const talkOff = (no, date) => { const t = D('talk', no); return !t?.st || (t.st === 'pau' && t.until && date > t.until) ? '' : TST[t.st].toLowerCase(); }; // una pausa con fecha termina sola
+const talkFix = (no, date) => { const x = no && date >= monday(today()) && talkOff(no, date); return x && `cambiar el bosquejo ${no} (${x})`; };
+const talkRev = no => D('talk', no)?.rev ? 'usar la versión revisada ' + D('talk', no).rev : '';
+const talkMiss = (d, w) => [d.mode === 'v' && !d.vname && 'nombre del visitante', d.mode === 'v' && !d.vcong && 'congregación', !d.no && !d.title && 'bosquejo', talkFix(d.no, mdate(w, 'wkd'))].filter(Boolean);
 const noDay = o => o.day === undefined || o.day === '';
-const outMiss = o => [!o.cong && 'congregación', noDay(o) && 'día', !o.time && 'hora', !o.no && 'número de bosquejo'].filter(Boolean);
+const outMiss = (o, w) => [!o.cong && 'congregación', noDay(o) && 'día', !o.time && 'hora', !o.no && 'número de bosquejo', talkFix(o.no, outDate(w, o))].filter(Boolean);
 const isCO = w => D('wk', w)?.type === 'co';
 function getP(d, p) { const [a, b, c] = p.split('/'), L = { p: 'parts', i: 'items', t: 'tasks', o: 'out' }[a]; if (c) return (L ? d[L]?.find(x => x.id === b) : d[a]?.[b])?.[c]; return b ? d[a]?.[b] : d[a]; }
 function setP(d, p, v) {
@@ -169,8 +173,8 @@ function slots(w) { // todos los espacios de una semana: {kind,path,label,q,date
 function progress(w) { // [llenos, total] por área
   const r = {}; for (const k in AREAS) r[k] = [0, 0];
   for (const s of slots(w)) { r[s.kind][1]++; if (s.pid || s.def) r[s.kind][0]++; }
-  if (meets(w, 'wkd')) for (const o of W('wkd', w).out || []) { r.wkd[1]++; if (!outMiss(o).length) r.wkd[0]++; }
-  if (meets(w, 'wkd') && !isCO(w)) { const d = W('wkd', w); r.wkd[1]++; if (!talkMiss(d).length) r.wkd[0]++; if (hasHosp(w) && hospG(w)) { r.wkd[1]++; if (d.hospg?.length) r.wkd[0]++; } }
+  if (meets(w, 'wkd')) for (const o of W('wkd', w).out || []) { r.wkd[1]++; if (!outMiss(o, w).length) r.wkd[0]++; }
+  if (meets(w, 'wkd') && !isCO(w)) { const d = W('wkd', w); r.wkd[1]++; if (!talkMiss(d, w).length) r.wkd[0]++; if (hasHosp(w) && hospG(w)) { r.wkd[1]++; if (d.hospg?.length) r.wkd[0]++; } }
   if (all('grp').length) { r.cln[1]++; if (W('cln', w).g?.length) r.cln[0]++; }
   return r;
 }
@@ -300,10 +304,10 @@ V.semana = () => {
   // Fin de semana
   let wk; if (!meets(w, 'wkd')) wk = none('No hay reunión de fin de semana.');
   else {
-    const d = W('wkd', w), tt = d.no || d.title ? `${d.no ? 'Núm. ' + h(d.no) : ''} ${h(d.title || D('talk', d.no)?.title || '')}` : '', tm = isCO(w) ? [] : talkMiss(d);
+    const d = W('wkd', w), tt = d.no || d.title ? `${d.no ? 'Núm. ' + h(d.no) : ''} ${h(d.title || D('talk', d.no)?.title || '')}${talkRev(d.no) ? ' · ' + h(talkRev(d.no)) : ''}` : '', tm = isCO(w) ? [] : talkMiss(d, w);
     wk = ln('Presidente', '', B('wkd', 'chair')) + ln('Discurso público' + miss(tm), tt, isCO(w) ? `<div class="slot"><span>${h(c.co || 'Superintendente de circuito')}</span></div>` : d.mode === 'v' ? `<button class="slot ${!d.vname ? 'e' : tm.length ? 'w' : ''}" data-a="wkd" data-k="v" ${can('wkd') ? '' : 'disabled'}><span>${h(d.vname || 'Orador visitante')} <small>${h(d.vcong || '')}</small></span></button>` : B('wkd', 'speaker'))
       + ln('Conductor de La Atalaya', '', B('wkd', 'wtc')) + (isCO(w) ? '' : ln('Lector de La Atalaya', '', B('wkd', 'wtr'))) + ln('Oración final', '', B('wkd', 'pray2')) + (hasHosp(w) ? ln('Hospitalidad', '', hospG(w) ? `<button class="slot ${gnames(d.hospg) ? '' : 'e'}" data-a="hospg" data-k="hg" ${can('wkd') ? '' : 'disabled'}><span>${h(gnames(d.hospg) || 'Elegir grupo')}</span></button>` : B('wkd', 'hosp')) : '')
-      + (d.out || []).map(o => ln('Sale a ' + h(o.cong || 'otra congregación') + miss(outMiss(o)), h([noDay(o) ? '' : dlong(outDate(w, o)), o.time, o.no ? 'núm. ' + o.no : ''].filter(Boolean).join(' · ')), B('wkd', `o/${o.id}/who`))).join('');
+      + (d.out || []).map(o => ln('Sale a ' + h(o.cong || 'otra congregación') + miss(outMiss(o, w)), h([noDay(o) ? '' : dlong(outDate(w, o)), o.time, o.no ? 'núm. ' + o.no : '', talkRev(o.no)].filter(Boolean).join(' · ')), B('wkd', `o/${o.id}/who`))).join('');
   }
   // Tareas
   const ms = c.dutyWeek ? [['w', 'Toda la semana']] : [['mid', 'Entre semana'], ['wkd', 'Fin de semana']].filter(m => meets(w, m[0]));
@@ -388,14 +392,16 @@ function wkdPanel() {
 const isCust = () => $('#tcu').getAttribute('aria-pressed') === 'true';
 function talkMsg() { // ayuda debajo de número y tema
   const f = $('#fw'), no = f.no.value, t = f.title.value.trim(), cu = isCust(); f.title.placeholder = cu ? 'Escribe el tema' : 'Escribe para buscar en tu lista';
-  $('#tlast').textContent = cu ? 'Personalizado: escribe el tema libremente; el número es opcional.' : !Object.keys(S.docs.talk || {}).length ? 'Tu lista de temas está vacía. Agrégala en Discursos o usa Personalizado.' : no && !D('talk', no) ? 'Ese número no está en tu lista. Usa Personalizado para capturarlo.' : no ? talkLast(no) : t ? 'Elige un tema de la lista.' : '';
+  const off = no && talkOff(no, mdate(S.week, 'wkd')), x = D('talk', no) || {}; $('#tlast').style.color = off ? 'var(--bad)' : '';
+  $('#tlast').textContent = off ? `El bosquejo ${no} está ${off}${x.ref ? ', ' + x.ref : ''}. ${x.note || ''} Elige otro.`.replace(/\s+/g, ' ') : cu ? 'Personalizado: escribe el tema libremente; el número es opcional.' : !Object.keys(S.docs.talk || {}).length ? 'Tu lista de temas está vacía. Agrégala en Discursos o usa Personalizado.' : no && !D('talk', no) ? 'Ese número no está en tu lista. Usa Personalizado para capturarlo.' : no ? [talkRev(no) && talkRev(no)[0].toUpperCase() + talkRev(no).slice(1) + '.', talkLast(no)].filter(Boolean).join(' ') : t ? 'Elige un tema de la lista.' : '';
 }
 function talkOpts(q) {
-  const T = talkDates(), n = norm(q).split(/\s+/).filter(Boolean), L = n.length ? Object.entries(S.docs.talk || {}).filter(([, d]) => n.every(w => norm(d.title).includes(w))).sort((a, b) => a[0] - b[0]) : [];
-  $('#topts').innerHTML = L.slice(0, 8).map(([no, d]) => { const l = (T[no] || []).filter(w => w !== S.week).pop(); return `<button type="button" class="cand" data-a="tpick" data-no="${h(no)}"><b>${h(no)}</b><span>${h(d.title)}</span><span class="ago"><small>${l ? dm(l) + ' ' + l.slice(0, 4) : 'Sin registro'}</small></span></button>`; }).join('') + (L.length > 8 ? `<p class="mute sm">Hay ${L.length - 8} más; sigue escribiendo.</p>` : n.length && !L.length ? '<p class="mute sm">Ningún tema de tu lista coincide.</p>' : '');
+  const T = talkDates(), n = norm(q).split(/\s+/).filter(Boolean), dt = mdate(S.week, 'wkd'), F = n.length ? Object.entries(S.docs.talk || {}).filter(([, d]) => n.every(w => norm(d.title).includes(w))).sort((a, b) => a[0] - b[0]) : [], L = F.filter(([no]) => !talkOff(no, dt)), X = F.filter(([no]) => talkOff(no, dt));
+  $('#topts').innerHTML = L.slice(0, 8).map(([no, d]) => { const l = (T[no] || []).filter(w => w !== S.week).pop(); return `<button type="button" class="cand" data-a="tpick" data-no="${h(no)}"><b>${h(no)}</b><span>${h(d.title)}</span><span class="ago"><small>${l ? tday(l) : 'Sin registro'}</small></span></button>`; }).join('') + (L.length > 8 ? `<p class="mute sm">Hay ${L.length - 8} más; sigue escribiendo.</p>` : n.length && !F.length ? '<p class="mute sm">Ningún tema de tu lista coincide.</p>' : '') + (X.length ? `<p class="sm" style="color:var(--warn)">No disponibles: ${X.slice(0, 5).map(([no, d]) => h(`${no} ${d.title} (${talkOff(no, dt)})`)).join('; ')}</p>` : '');
 }
 const talkDates = () => { const m = {}; for (const [w, d] of Object.entries(S.docs.wkd || {})) if (d.no) (m[d.no] ??= []).push(w); for (const k in m) m[k].sort(); return m; };
-const talkLast = no => { if (!no) return ''; const L = (talkDates()[no] || []).filter(w => w !== S.week); return L.length ? 'Este discurso también está el ' + L.slice(-3).map(w => dm(w) + ' ' + w.slice(0, 4)).join(', ') + '.' : 'No aparece en otra fecha registrada.'; };
+const tday = w => { const d = mdate(w, 'wkd'); return dm(d) + ' ' + d.slice(0, 4); };
+const talkLast = no => { if (!no) return ''; const L = (talkDates()[no] || []).filter(w => w !== S.week); return L.length ? 'Este discurso también está el ' + L.slice(-3).map(tday).join(', ') + '.' : 'No aparece en otra fecha registrada.'; };
 
 // ---------- Vista: pendientes ----------
 function pending(from, to) { // [{w, kind, date, t, items:[{t, a, k}]}] ; a = panel que lo resuelve
@@ -406,8 +412,8 @@ function pending(from, to) { // [{w, kind, date, t, items:[{t, a, k}]}] ; a = pa
       G('mid', mdate(w, 'mid'), up(dlong(mdate(w, 'mid'))), d ? of('mid').map(s => it(s, nm(s))) : [{ t: 'Cargar el programa de la semana', a: 'mid' }]); }
     if (meets(w, 'wkd')) { const d = W('wkd', w), I = [];
       for (const s of of('wkd')) if (s.q !== 'talk' && s.q !== 'out') I.push(it(s));
-      if (!isCO(w)) { const m = talkMiss(d); if (d.mode !== 'v' && !d.speaker) I.unshift({ t: 'Discurso público: orador', a: 'slot', k: 'wkd|speaker' }); if (m.length) I.unshift({ t: 'Discurso público: ' + m.join(', '), a: 'wkd' }); if (hasHosp(w) && hospG(w) && !d.hospg?.length) I.push({ t: 'Hospitalidad', a: 'hospg' }); }
-      for (const o of d.out || []) { const m = outMiss(o); if (!o.who) I.push({ t: `Sale a Cong. ${o.cong}: orador`, a: 'slot', k: `wkd|o/${o.id}/who` }); if (m.length) I.push({ t: `Sale a Cong. ${o.cong}${o.who ? ' (' + pname(o.who) + ')' : ''}: ${m.join(', ')}`, a: 'wkd' }); }
+      if (!isCO(w)) { const m = talkMiss(d, w); if (d.mode !== 'v' && !d.speaker) I.unshift({ t: 'Discurso público: orador', a: 'slot', k: 'wkd|speaker' }); if (m.length) I.unshift({ t: 'Discurso público: ' + m.join(', '), a: 'wkd' }); if (hasHosp(w) && hospG(w) && !d.hospg?.length) I.push({ t: 'Hospitalidad', a: 'hospg' }); }
+      for (const o of d.out || []) { const m = outMiss(o, w); if (!o.who) I.push({ t: `Sale a Cong. ${o.cong}: orador`, a: 'slot', k: `wkd|o/${o.id}/who` }); if (m.length) I.push({ t: `Sale a Cong. ${o.cong}${o.who ? ' (' + pname(o.who) + ')' : ''}: ${m.join(', ')}`, a: 'wkd' }); }
       G('wkd', mdate(w, 'wkd'), up(dlong(mdate(w, 'wkd'))), I); }
     for (const m of ['mid', 'wkd', 'w']) { const I = of('dut').filter(s => s.mt === m); if (I.length) G('dut', I[0].date, m === 'w' ? 'Semana del ' + wlabel(w) : up(dlong(I[0].date)), I.map(s => it(s))); }
     const sv = of('svc'); for (const s of sv) { const i = W('svc', w).items.find(i => s.path === `i/${i.id}/cond`); G('svc', s.date, up(dlong(s.date)), [it(s, `Quién dirige la salida de las ${i.time}${i.place ? ', ' + i.place : ''}`)]); }
@@ -429,13 +435,13 @@ V.pendientes = () => {
 V.personas = () => {
   const G = Object.fromEntries(all('grp').map(g => [g.id, g.name])), F = { todos: 'Todos', a: 'Ancianos', s: 'Siervos ministeriales', sin: 'Sin asignaciones marcadas', baja: 'Inactivos' }, ix = index(), t = today();
   const L = all('per').filter(p => (S.filt === 'baja' ? p.active === false : p.active !== false) && (S.filt === 'todos' || S.filt === 'baja' || (S.filt === 'sin' ? !(p.q || []).length : p.priv === S.filt)) && norm(p.name).includes(norm(S.q))).sort((a, b) => cmp(a.name, b.name));
-  return `<div class="head"><h1 class="grow">Personas</h1>${can('per') ? '<div class="row"><button class="btn" data-a="nws">Importar de NWS</button><button class="btn p" data-a="per">Agregar persona</button></div>' : ''}</div>
+  return `<div class="head"><h1 class="grow">Personas</h1>${can('per') ? '<div class="row"><button class="btn p" data-a="per">Agregar persona</button></div>' : ''}</div>
     <div class="grid2" style="margin-bottom:14px"><input type="search" data-i="pers" value="${h(S.q)}" placeholder="Buscar por nombre" aria-label="Buscar por nombre"><select data-c="filt" aria-label="Filtro">${opts(F, S.filt)}</select></div>
     ${L.length ? `<div class="list">${L.map(p => { const nx = (ix[p.id] || []).filter(e => e.date >= t && !e.dup).sort((a, b) => a.date.localeCompare(b.date))[0], aw = (p.away || []).find(a => a.to >= t);
       return `<button class="it" data-a="per" data-id="${h(p.id)}" data-k="${h(p.id)}"><span class="grow"><b>${h(p.name)}</b><small>${h([PRIV[p.priv], G[p.group]].filter(Boolean).join(' · '))}</small></span>${aw ? `<span class="tag w">Fuera ${dm(aw.from)}–${dm(aw.to)}</span>` : ''}<span class="mute sm">${nx ? h(dm(nx.date)) + ', ' + h(nx.label.slice(0, 26)) : ''}</span></button>`; }).join('')}</div><p class="mute sm" style="margin-top:10px">${L.length} personas</p>`
-    : `<div class="box"><h2>${all('per').length ? 'Nadie coincide' : 'Aún no hay personas'}</h2><p>${all('per').length ? 'Prueba con otro nombre o filtro.' : 'Expórtalas de NWS en CSV y tráelas con «Importar de NWS», o agrégalas una por una.'}</p></div>`}`;
+    : `<div class="box"><h2>${all('per').length ? 'Nadie coincide' : 'Aún no hay personas'}</h2><p>${all('per').length ? 'Prueba con otro nombre o filtro.' : 'Agrégalas con «Agregar persona».'}</p></div>`}`;
 };
-const quals = () => { const o = {}; for (const [k, v] of Object.entries(QUAL)) (o[v[2]] ??= []).push([k, v[0]]); o.dut = cfg().duties.map(d => ['d-' + d.id, d.name]); return o; };
+const quals = () => { const o = {}; for (const [k, v] of Object.entries(QUAL)) (o[v[1]] ??= []).push([k, v[0]]); o.dut = cfg().duties.map(d => ['d-' + d.id, d.name]); return o; };
 const awayRow = a => `<div><input type="date" name="from" value="${h(a.from)}" aria-label="Desde" style="flex:1 1 140px"><span>al</span><input type="date" name="to" value="${h(a.to)}" aria-label="Hasta" style="flex:1 1 140px"><button type="button" class="btn s d" data-a="rm">Quitar</button></div>`;
 function perPanel(id) {
   const p = id ? person(id) : { q: [] }, ed = can('per'), Q = quals(), t = today(), H = (index()[id] || []).filter(e => !e.dup).sort((a, b) => b.date.localeCompare(a.date));
@@ -447,44 +453,13 @@ function perPanel(id) {
     <label class="f"><span>Notas (solo las ve quien administra Personas)</span><textarea name="notes" style="min-height:70px">${h(p.notes || '')}</textarea></label>${chk('Activo', 'active', '1', p.active !== false)}${hist}</form>` : hist || '<p class="empty">Sin asignaciones registradas.</p>',
     ed ? `<button class="btn p" form="fp">Guardar</button>${id ? `<button class="btn d" data-a="perdel" data-id="${h(id)}">Eliminar</button>` : ''}` : '', true);
 }
-// Importar CSV de NWS
-function csv(t) {
-  t = t.replace(/^\uFEFF/, ''); const l1 = t.slice(0, t.indexOf('\n') + 1 || undefined), sep = (l1.match(/;/g) || []).length > (l1.match(/,/g) || []).length ? ';' : ',', R = [[]]; let c = '', q = false;
-  for (let i = 0; i < t.length; i++) { const x = t[i]; if (q) { if (x === '"') { if (t[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += x; } else if (x === '"') q = true; else if (x === sep) { R[R.length - 1].push(c); c = ''; } else if (x === '\n') { R[R.length - 1].push(c.replace(/\r$/, '')); c = ''; R.push([]); } else c += x; }
-  R[R.length - 1].push(c); const H = R.shift().map(x => x.trim()); return R.filter(r => r.some(Boolean)).map(r => Object.fromEntries(H.map((k, i) => [k, (r[i] || '').trim()])));
-}
-const truthy = v => /^(true|yes|y|1|x|si|sí|verdadero)$/i.test(v || '');
-let N = null;
-async function readNws(file) {
-  const b = await file.arrayBuffer(); let t = new TextDecoder('utf-8').decode(b); if (t.includes('\uFFFD')) t = new TextDecoder('windows-1252').decode(b);
-  const R = csv(t), k = Object.keys(R[0] || {}); if (!R.length || !(k.includes('LastName') || k.includes('FirstName') || k.includes('Name'))) return toast('Ese archivo no parece la exportación de Personas de NWS (faltan las columnas FirstName y LastName).');
-  const off = r => truthy(r.Moved) || truthy(r.Removed) || truthy(r.Disfellowshipped) || truthy(r.Deceased) || /^(false|no|0)$/i.test(r.Active || '');
-  N = { rows: R.filter(r => !off(r)), skip: R.filter(off).length, duties: k.filter(x => /^UseForDuty\d$/.test(x) && R.some(r => truthy(r[x]))) };
-  const ds = cfg().duties;
-  $('#nwsout').innerHTML = `<p style="margin:14px 0"><b>${N.rows.length} personas listas para importar.</b> ${N.skip ? N.skip + ' se omiten porque en NWS no están activas o se mudaron. ' : ''}Si el nombre ya existe aquí, se actualiza en lugar de duplicarse.</p>`
-    + (N.duties.length ? `<fieldset><legend>¿Qué tarea es cada número de NWS?</legend><p class="mute sm">NWS exporta las tareas solo como números; en NWS puedes ver el orden en la pantalla de tareas.</p>${N.duties.map((x, i) => `<div class="ln k"><div class="lb">Tarea ${x.slice(-1)}<small>${R.filter(r => truthy(r[x])).length} personas</small></div><select name="${x}" aria-label="Tarea ${x.slice(-1)}">${opts({ '': 'No importar', ...Object.fromEntries(ds.map(d => [d.id, d.name])) }, '')}</select></div>`).join('')}</fieldset>` : '') + '<button class="btn p" data-a="nwsgo" style="margin-top:14px">Importar</button>';
-}
-function importNws() {
-  const map = Object.fromEntries(N.duties.map(x => [x, $(`[name=${x}]`).value])), ex = Object.fromEntries(all('per').map(p => [norm(p.name), p.id])), gx = Object.fromEntries(all('grp').map(g => [norm(g.name), g.id])), items = [];
-  let nu = 0;
-  for (const r of N.rows) {
-    const name = [r.FirstName, r.LastName].filter(Boolean).join(' ') || r.Name; if (!name) continue;
-    let g = ''; if (r.GroupName) { const k = norm(r.GroupName); if (!gx[k]) { gx[k] = 'g' + uid(); const n = r.GroupName; items.push({ kind: 'grp', id: gx[k], fn: d => ({ ...d, name: n }) }); } g = gx[k]; }
-    const q = Object.keys(QUAL).filter(k => QUAL[k][1] && truthy(r[QUAL[k][1]])); for (const x in map) if (map[x] && truthy(r[x])) q.push('d-' + map[x]);
-    const sex = /^(f|w|sister|mujer|hermana)/i.test(r.Gender || '') ? 'm' : 'h', pv = /^elder/i.test(r.Privilege) ? 'a' : /^(ms|ministerial)/i.test(r.Privilege) ? 's' : /^(ubp|unbap)/i.test(r.Privilege) ? 'n' : 'p';
-    const id = ex[norm(name)] || (nu++, ex[norm(name)] = 'p' + uid() + items.length), tel = r.PhoneMobile || r.PhoneHome || '', dmap = Object.values(map).filter(Boolean).map(x => 'd-' + x);
-    // Se conserva lo que NWS no trae: conductor de La Atalaya, tareas sin relacionar, ausencias y notas
-    items.push({ kind: 'per', id, fn: d => ({ ...d, name, sex, priv: pv, group: g || d.group || '', tel: tel || d.tel || '', active: true, q: [...new Set([...q, ...(d.q || []).filter(x => x === 'wtc' || (x.startsWith('d-') && !dmap.includes(x)))])] }) });
-  }
-  close(); mut(items); toast(`${nu} personas nuevas y ${N.rows.length - nu} actualizadas.`);
-}
 
 // ---------- Vista: avisos ----------
 function notices(w) {
   const m = {}; for (const s of slots(w)) if (s.pid && person(s.pid)) (m[s.pid] ??= []).push(s);
   return Object.entries(m).map(([pid, L]) => {
-    const p = person(pid), c = cfg(), lines = L.map(s => { const st = partner(s), o = s.q === 'out' && W('wkd', w).out.find(x => s.path.includes('/' + x.id + '/')), i = s.kind === 'svc' && W('svc', w).items.find(x => s.path.includes('/' + x.id + '/')), x = s.kind === 'mid' && W('mid', w).parts.find(x => s.path.startsWith('p/' + x.id + '/')), hp = x && PT[x.t][0] === 'M' && /a2?$/.test(s.path) && getP(W('mid', w), s.path.replace(/a(2?)$/, 'b$1'));
-      return '• ' + (s.mt === 'w' ? 'toda la semana' : s.kind === 'cln' ? 'semana del ' + wlabel(w) : o && noDay(o) ? 'fin de semana del ' + dlong(s.date).replace(/^\S+ /, '') + ' (día por confirmar)' : dlong(s.date) + (i ? ', ' + i.time + (i.place ? ', ' + i.place : '') : o ? ', ' + (o.time || 'hora por confirmar') : '')) + ': ' + s.label + (x?.note ? ` (${x.note})` : '') + (st ? ', con ' + pname(st) : hp ? ', con ' + pname(hp) + ' de ayudante' : '') + (o && o.no ? ', núm. ' + o.no : '') + (s.path === 'speaker' && W('wkd', w).no ? ', núm. ' + W('wkd', w).no : ''); });
+    const p = person(pid), tn = no => `, núm. ${no}` + (talkRev(no) ? ` (${talkRev(no)})` : ''), lines = L.map(s => { const st = partner(s), o = s.q === 'out' && W('wkd', w).out.find(x => s.path.includes('/' + x.id + '/')), i = s.kind === 'svc' && W('svc', w).items.find(x => s.path.includes('/' + x.id + '/')), x = s.kind === 'mid' && W('mid', w).parts.find(x => s.path.startsWith('p/' + x.id + '/')), hp = x && PT[x.t][0] === 'M' && /a2?$/.test(s.path) && getP(W('mid', w), s.path.replace(/a(2?)$/, 'b$1'));
+      return '• ' + (s.mt === 'w' ? 'toda la semana' : s.kind === 'cln' ? 'semana del ' + wlabel(w) : o && noDay(o) ? 'fin de semana del ' + dlong(s.date).replace(/^\S+ /, '') + ' (día por confirmar)' : dlong(s.date) + (i ? ', ' + i.time + (i.place ? ', ' + i.place : '') : o ? ', ' + (o.time || 'hora por confirmar') : '')) + ': ' + s.label + (x?.note ? ` (${x.note})` : '') + (st ? ', con ' + pname(st) : hp ? ', con ' + pname(hp) + ' de ayudante' : '') + (o && o.no ? tn(o.no) : '') + (s.path === 'speaker' && W('wkd', w).no ? tn(W('wkd', w).no) : ''); });
     const text = `Hola, ${p.name.split(' ')[0]}. Te comparto lo que tienes asignado:\n\n${lines.join('\n')}\n\nSi no puedes atender alguna, avísame con tiempo para buscar a alguien más. ¡Gracias!`;
     let n = 0; for (const ch of lines.join()) n = (n * 31 + ch.charCodeAt(0)) | 0; return { pid, p, lines, text, hash: String(n) };
   }).sort((a, b) => cmp(a.p.name, b.p.name));
@@ -497,20 +472,48 @@ V.avisos = () => {
 };
 
 // ---------- Vista: discursos ----------
+const NOUSAR = /[\s–:-]*\(?\s*no\s+usar\s*\)?[\s–:-]*/i;
+function talkPanel(no) {
+  const t = D('talk', no) || {}, D_ = (talkDates()[no] || []).slice().reverse(), ed = can('wkd'), now = monday(today());
+  const log = (t.log || []).slice().reverse().map(x => `<div class="lg"><b>${dm(x.at)} ${x.at.slice(0, 4)}</b><span>${h(x.t)}${x.by ? `<small>${h(x.by)}</small>` : ''}</span></div>`).join('');
+  const info = (log ? `<div><b>Historial de cambios</b>${log}</div>` : '') + `<div><b>Fechas en que se ha presentado aquí</b>${D_.map(w => `<div class="lg"><b>${tday(w)}</b><span>${h(D('wkd', w).mode === 'v' ? [D('wkd', w).vname, D('wkd', w).vcong].filter(Boolean).join(', ') : D('wkd', w).speaker ? pname(D('wkd', w).speaker) : 'Sin orador')}${w >= now ? ' <span class="tag">Programado</span>' : ''}</span></div>`).join('') || '<p class="mute sm">Sin registro.</p>'}</div>`;
+  panel('Bosquejo ' + no, ed ? '' : t.title, ed ? `<form data-f="talk" id="ftk" data-no="${h(no)}" class="stack">${fld('Tema', 'title', t.title)}
+    <fieldset><legend>Estado</legend>${[['', 'Disponible'], ['pau', 'Pausado: no usar por ahora'], ['can', 'Cancelado: ya no se presenta']].map(([v, n]) => `<label class="c"><input type="radio" name="st" value="${v}" ${(t.st || '') === v ? 'checked' : ''}>${n}</label>`).join('')}</fieldset>
+    <div id="tun" ${t.st === 'pau' ? '' : 'hidden'}>${fld('Pausado hasta (si se sabe; ese día incluido)', 'until', t.until, 'date')}</div>
+    <div class="grid2">${fld('Versión revisada', 'rev', t.rev, 'text', 'placeholder="Ej.: 5/26"')}${fld('Carta o formulario', 'ref', t.ref, 'text', 'placeholder="Ej.: S-147 26.05"')}</div>
+    <label class="f"><span>Notas o motivo</span><textarea name="note" style="min-height:90px" placeholder="Por qué se pausó, canceló o actualizó">${h(t.note || '')}</textarea></label></form><div class="stack" style="margin-top:20px">${info}</div>` : `<div class="stack"><p>${TST[t.st || '']}${t.rev ? ', ' + h(talkRev(no)) : ''}. ${h([t.ref, t.note].filter(Boolean).join(' · '))}</p>${info}</div>`, ed ? `<button class="btn p" form="ftk">Guardar</button>${D('talk', no) ? `<button class="btn d" data-a="talkdel" data-no="${h(no)}">Quitar de la lista</button>` : ''}` : '');
+}
+// Cambia un bosquejo, anota el cambio en su historial y, si cambió el tema, lo actualiza en lo ya programado
+function talkSave(no, v) {
+  const o = D('talk', no) || {}, C = [], now = monday(today()), n = { ...o, ...v }; if (n.st !== 'pau') n.until = '';
+  if (o.title && n.title !== o.title) C.push(`Tema: antes «${o.title}»`);
+  if ((n.st || '') !== (o.st || '') || (n.until || '') !== (o.until || '')) C.push(TST[n.st || ''] + (n.until ? ' hasta el ' + dm(n.until) + ' ' + n.until.slice(0, 4) : ''));
+  if ((n.rev || '') !== (o.rev || '')) C.push(n.rev ? 'Versión revisada ' + n.rev : 'Sin versión revisada');
+  if ((n.ref || '') !== (o.ref || '') && n.ref) C.push(n.ref); if ((n.note || '') !== (o.note || '') && n.note) C.push(n.note);
+  const e = C.length && (Object.keys(o).length || n.st || n.rev) ? { at: today(), t: C.join(' · '), by: S.user.name } : null;
+  const it = [{ kind: 'talk', id: no, fn: d => ({ ...d, ...v, until: n.until || '', log: e ? [...(d.log || []), e].slice(-40) : d.log || [] }) }];
+  if (o.title && n.title && n.title !== o.title) for (const [w, d] of Object.entries(S.docs.wkd || {})) if (w >= now && d.no === no && norm(d.title) === norm(o.title)) it.push({ kind: 'wkd', id: w, fn: x => ({ ...x, title: n.title }) });
+  return it;
+}
 function pendTalks() { // desde esta semana, discursos ya empezados a los que les falta algún dato
   const out = [], m = monday(today());
   for (const [w, d] of Object.entries(S.docs.wkd || {})) { if (w < m || !meets(w, 'wkd')) continue;
-    if (!isCO(w) && (d.mode === 'v' || d.speaker || d.no || d.title)) { const L = [...(d.mode !== 'v' && !d.speaker ? ['orador'] : []), ...talkMiss(d)]; if (L.length) out.push({ w, t: d.mode === 'v' ? 'Viene: ' + (d.vname || 'visitante') + (d.vcong ? ', ' + d.vcong : '') : 'Local: ' + (d.speaker ? pname(d.speaker) : 'sin orador'), L }); }
-    for (const o of d.out || []) { const L = [...(o.who ? [] : ['orador']), ...outMiss(o)]; if (L.length) out.push({ w, t: 'Sale: ' + (o.who ? pname(o.who) + ', a ' : 'a ') + (o.cong || 'otra congregación'), L }); }
+    if (!isCO(w) && (d.mode === 'v' || d.speaker || d.no || d.title)) { const L = [...(d.mode !== 'v' && !d.speaker ? ['orador'] : []), ...talkMiss(d, w)]; if (L.length) out.push({ w, t: d.mode === 'v' ? 'Viene: ' + (d.vname || 'visitante') + (d.vcong ? ', ' + d.vcong : '') : 'Local: ' + (d.speaker ? pname(d.speaker) : 'sin orador'), L }); }
+    for (const o of d.out || []) { const L = [...(o.who ? [] : ['orador']), ...outMiss(o, w)]; if (L.length) out.push({ w, t: 'Sale: ' + (o.who ? pname(o.who) + ', a ' : 'a ') + (o.cong || 'otra congregación'), L }); }
   }
   return out.sort((a, b) => a.w.localeCompare(b.w));
 }
 V.discursos = () => {
   const PL = pendTalks(), pl = PL.length ? `<section style="margin-bottom:22px"><h2 style="font-size:19px;margin-bottom:8px">Pendientes de completar (${PL.length})</h2><div class="list">${PL.map(x => `<button class="it" data-a="gotalk" data-w="${x.w}" style="flex-wrap:wrap"><b style="width:64px">${dm(mdate(x.w, 'wkd'))}</b><span class="grow" style="flex-basis:180px">${h(x.t)}</span><span class="tag w" style="white-space:normal">Falta: ${h(x.L.join(', '))}</span></button>`).join('')}</div></section>` : '';
-  const T = talkDates(), t = S.docs.talk || {}, ks = [...new Set([...Object.keys(t), ...Object.keys(T)])], q = norm(S.q), now = today();
-  const L = ks.map(no => ({ no, title: t[no]?.title || '', last: (T[no] || []).filter(w => w <= now).pop(), next: (T[no] || []).find(w => w > now) })).filter(x => !q || x.no === q || norm(x.title).includes(q)).sort((a, b) => S.filt === 'num' ? a.no - b.no : (a.next ? 1 : 0) - (b.next ? 1 : 0) || (a.last || '').localeCompare(b.last || '') || a.no - b.no);
-  return `<div class="head"><h1 class="grow">Discursos públicos</h1>${can('wkd') ? '<button class="btn p" data-a="talks">Agregar temas</button>' : ''}</div>${pl}<div class="grid2" style="margin-bottom:14px"><input type="search" data-i="pers" value="${h(S.q)}" placeholder="Buscar por número o tema" aria-label="Buscar discurso"><select data-c="filt" aria-label="Orden">${opts({ todos: 'Primero los que llevan más tiempo', num: 'Por número' }, S.filt)}</select></div>`
-    + (L.length ? `<div class="list">${L.map(x => `<div class="it"><b style="width:44px">${h(x.no)}</b><span class="grow">${h(x.title || 'Sin tema capturado')}</span>${x.next ? `<span class="tag">Programado ${dm(x.next)}</span>` : ''}<span class="mute sm">${x.last ? 'Último: ' + dm(x.last) + ' ' + x.last.slice(0, 4) : 'Sin registro'}</span></div>`).join('')}</div>` : '<div class="box"><h2>Sin discursos</h2><p>Agrega tu lista de temas, uno por renglón con su número. Así, al programar basta con escribir el número y verás cuándo se presentó por última vez.</p></div>');
+  const T = talkDates(), t = S.docs.talk || {}, ks = [...new Set([...Object.keys(t), ...Object.keys(T)])], q = norm(S.q), now = today(), st = no => talkOff(no, now) ? t[no].st : '', ed = can('wkd');
+  const all_ = ks.map(no => ({ no, title: t[no]?.title || '', s: st(no), rev: t[no]?.rev, until: t[no]?.until, ref: t[no]?.ref, note: t[no]?.note, last: (T[no] || []).filter(w => mdate(w, 'wkd') <= now).pop(), next: (T[no] || []).find(w => mdate(w, 'wkd') > now) }));
+  const FT = { '': 'Todos', ok: 'Disponibles', pau: 'Pausados', can: 'Cancelados', rev: 'Versión revisada' }, fits = (x, k) => !k || (k === 'ok' ? !x.s : k === 'rev' ? !!x.rev : x.s === k), k = S.tf || '';
+  const L = all_.filter(x => fits(x, k) && (!q || x.no === q || norm([x.title, x.ref, x.note].join(' ')).includes(q))).sort((a, b) => S.filt === 'num' ? a.no - b.no : (a.s ? 1 : 0) - (b.s ? 1 : 0) || (a.next ? 1 : 0) - (b.next ? 1 : 0) || (a.last || '').localeCompare(b.last || '') || a.no - b.no);
+  const old = ed ? Object.entries(t).filter(([, d]) => NOUSAR.test(d.title)) : [];
+  return `<div class="head"><h1 class="grow">Discursos públicos</h1>${ed ? '<button class="btn p" data-a="talks">Agregar temas</button>' : ''}</div>${old.length ? `<div class="box"><h2>${old.length === 1 ? 'Un bosquejo tiene' : old.length + ' bosquejos tienen'} «No usar» en el nombre</h2><p>Conviértelos a Pausado para que ya no se ofrezcan al programar. Se quita ese texto del nombre; después puedes abrir cada uno y anotar el motivo.</p><button class="btn p" data-a="tconv">Convertir a pausados</button></div>` : ''}${pl}
+    <div class="tabs">${Object.entries(FT).map(([a, n]) => `<button class="${a === k ? 'on' : ''}" data-a="tf" data-v="${a}">${n} <span class="cnt z">${all_.filter(x => fits(x, a)).length}</span></button>`).join('')}</div>
+    <div class="grid2" style="margin-bottom:14px"><input type="search" data-i="pers" value="${h(S.q)}" placeholder="Buscar por número, tema o carta" aria-label="Buscar discurso"><select data-c="filt" aria-label="Orden">${opts({ todos: 'Primero los que llevan más tiempo', num: 'Por número' }, S.filt)}</select></div>`
+    + (L.length ? `<div class="list">${L.map(x => `<button class="it" data-a="talk" data-no="${h(x.no)}" data-k="t${h(x.no)}" style="flex-wrap:wrap"><b style="width:40px">${h(x.no)}</b><span class="grow" style="flex-basis:200px"><span ${x.s ? 'class="mute"' : ''}>${h(x.title || 'Sin tema capturado')}</span>${x.ref || x.note ? `<small>${h([x.ref, x.note].filter(Boolean).join(' · '))}</small>` : ''}</span>${x.s ? `<span class="tag ${x.s === 'can' ? 'b' : 'w'}">${TST[x.s]}${x.s === 'pau' && x.until ? ' hasta ' + dm(x.until) + ' ' + x.until.slice(0, 4) : ''}</span>` : ''}${x.rev ? `<span class="tag">Revisado ${h(x.rev)}</span>` : ''}${x.next ? `<span class="tag">Programado ${dm(mdate(x.next, 'wkd'))}</span>` : ''}<span class="mute sm">${x.last ? 'Último: ' + tday(x.last) : 'Sin registro'}</span></button>`).join('')}</div>` : `<div class="box"><h2>${ks.length ? 'Ninguno coincide' : 'Sin discursos'}</h2><p>${ks.length ? 'Prueba con otra búsqueda o pestaña.' : 'Agrega tu lista de temas, uno por renglón con su número. Así, al programar basta con escribir el número y verás cuándo se presentó por última vez.'}</p></div>`);
 };
 
 // ---------- Vista: imprimir ----------
@@ -570,6 +573,8 @@ const A = {
   slot(e) { const s = slots(S.week).find(s => s.kind + '|' + s.path === e.k); if (s) picker(s); }, pick(e) { const s = P.s; close(); assign([{ kind: s.kind, id: s.id, path: s.path, pid: e.id }], `${pname(e.id)}: ${s.label}`); }, unassign() { const s = P.s; close(); assign([{ kind: s.kind, id: s.id, path: s.path, pid: '' }], 'Asignación quitada'); },
   pk(e) { S.pk = e.v; render(); }, pfix(e) { S.week = e.w; const s = e.t === 'slot' && slots(e.w).find(s => s.kind + '|' + s.path === e.p); s ? picker(s) : A[e.t]?.({}); },
   async pcopy(e) { const L = pendRange().filter(g => !S.pk || g.kind === S.pk); try { await navigator.clipboard.writeText('Pendientes de completar\n\n' + pendText(e.i === 'all' ? L : [L[+e.i]])); toast('Lista copiada'); } catch { toast('El navegador no permitió copiar'); } },
+  tf(e) { S.tf = e.v; render(); }, talk(e) { talkPanel(e.no); }, talkdel(e) { ask('Quitar bosquejo ' + e.no, 'Se quita de tu lista junto con sus notas e historial. Si solo ya no se debe usar, es mejor marcarlo como Cancelado.', 'Quitar', () => mut([{ kind: 'talk', id: e.no, fn: () => null }])); },
+  tconv() { const L = Object.entries(S.docs.talk || {}).filter(([, d]) => NOUSAR.test(d.title)); mut(L.flatMap(([no, d]) => talkSave(no, { title: d.title.replace(NOUSAR, ' ').trim(), st: d.st || 'pau' }))); toast(`${L.length} bosquejos pausados`); },
   gotalk(e) { S.view = 'semana'; S.week = e.w; S.q = ''; S.filt = 'todos'; render(); scrollTo(0, 0); if (can('wkd')) wkdPanel(); },
   mid: midPanel, wkd: wkdPanel, rm(e, el) { el.closest('.edit>div').remove(); }, up(e, el) { const r = el.closest('.edit>div'); r.previousElementSibling?.before(r); el.focus(); },
   addpart() { addTo('#parts', partRow({ id: uid(), t: 'liv', title: '', min: 15 })); }, addout() { addTo('#outs', outRow({ id: uid() })); }, addaway() { addTo('#aways', awayRow({})); }, addduty() { addTo('#duties', dutyRow({ id: 't' + uid(), n: 1 })); }, addsvc() { addTo('#svcs', svcRow({ id: 's' + uid(), day: 5, time: '09:30', place: '' })); }, addgrp() { addTo('#grps', grpRow({ id: 'g' + uid(), name: '' })); },
@@ -591,7 +596,6 @@ const A = {
   wtype() { const k = D('wk', S.week) || {}, o = { '': 'Día habitual', no: 'No hay reunión', ...Object.fromEntries(DIAS.map((d, i) => [i, d])) }; panel('Tipo de semana', wlabel(S.week, true), `<form data-f="wtype" id="fk" class="stack"><label class="f"><span>Esta semana es</span><select name="type">${opts(WTYPE, k.type)}</select></label><label class="f"><span>Reunión de entre semana</span><select name="midDay">${opts(o, k.midDay)}</select></label><label class="f"><span>Reunión de fin de semana</span><select name="wkdDay">${opts(o, k.wkdDay)}</select></label>${fld('Nota para los encargados', 'note', k.note)}</form>`, '<button class="btn p" form="fk">Guardar</button>'); },
   fill() { panel('Completar espacios vacíos', 'Desde la semana del ' + wlabel(S.week), `<form data-f="fill" id="ff" class="stack"><p>Asigna a quien lleva más tiempo sin esa asignación y está disponible, sin repetir a nadie en la misma reunión. No cambia lo que ya asignaste ni elige oradores.</p><fieldset><legend>Áreas</legend>${Object.entries(AREAS).filter(([k]) => can(k)).map(([k, n]) => chk(n, 'a', k, true)).join('')}</fieldset><label class="f"><span>Semanas</span><select name="n">${opts({ 1: 'Solo esta', 4: '4 semanas', 8: '8 semanas', 13: '3 meses' }, '1')}</select></label></form>`, '<button class="btn p" form="ff">Completar</button>'); },
   per(e) { perPanel(e.id); }, perdel(e) { ask('Eliminar persona', `Se eliminará a ${pname(e.id)}. Sus asignaciones anteriores quedarán sin nombre. Si solo dejó de participar, es mejor desmarcar «Activo».`, 'Eliminar', () => mut([{ kind: 'per', id: e.id, fn: () => null }])); },
-  nws() { panel('Importar de NWS', '', '<ol style="margin:0 0 14px;padding-left:20px"><li>En NWS Desktop abre <b>Congregation, Import or Export</b>.</li><li>En Export elige <b>Persons</b> y guarda como CSV.</li><li>Selecciona aquí ese archivo.</li></ol><p class="mute sm" style="margin-bottom:12px">Solo se traen nombre, sexo, privilegio, grupo, teléfono y asignaciones marcadas. No se guardan direcciones, fechas de nacimiento ni notas.</p><input type="file" accept=".csv,text/csv" data-c="nws" aria-label="Archivo CSV"><div id="nwsout"></div>', '', true); }, nwsgo: importNws,
   sent(e) { const n = notices(S.week).find(n => n.pid === e.id), v = { h: n.hash, at: Date.now() }; mut([{ kind: 'avi', id: S.week, fn: d => ({ ...d, [e.id]: v }) }]); },
   async copy(e) { try { await navigator.clipboard.writeText(notices(S.week).find(n => n.pid === e.id).text); toast('Mensaje copiado'); } catch { toast('El navegador no permitió copiar'); } },
   talks() { panel('Agregar temas', '', `<form data-f="talks" id="fl"><p class="mute" style="margin-bottom:10px">Uno por renglón: el número y luego el tema.</p><textarea name="t" style="min-height:300px" aria-label="Temas"></textarea></form>`, '<button class="btn p" form="fl">Guardar</button>'); },
@@ -608,7 +612,7 @@ const F = {
     const O = { T: 0, M: 1, V: 2 }; L.sort((a, b) => O[PT[a.t][0]] - O[PT[b.t][0]]);
     mut([{ kind: 'mid', id: w, fn: d => ({ ...d, songs: so, reading: rd, parts: L.map(x => ({ ...keep(d.parts, x.id), ...x })) }) }]); toast('Programa guardado'); },
   wkd(f) {
-    if (!isCust()) { const t = f.title.value.trim(), no = f.no.value || (t && talkOf(t)) || ''; if ((no || t) && !(D('talk', no) && norm(D('talk', no).title) === norm(t))) { toast('Elige el tema de la lista o usa Personalizado.'); return f.title.focus(); } f.no.value = no; }
+    if (!isCust()) { const t = f.title.value.trim(), no = f.no.value || (t && talkOf(t)) || ''; if ((no || t) && !(D('talk', no) && norm(D('talk', no).title) === norm(t))) { toast('Elige el tema de la lista o usa Personalizado.'); return f.title.focus(); } f.no.value = no; if (no && no !== D('wkd', S.week)?.no && talkOff(no, mdate(S.week, 'wkd'))) { toast(`El bosquejo ${no} está ${talkOff(no, mdate(S.week, 'wkd'))}. Elige otro.`); return f.no.focus(); } }
     const w = S.week, v = Object.fromEntries(['no', 'title', 'vname', 'vcong', 'vtel'].map(k => [k, f[k].value.trim()])); v.mode = f.mode.value; const o = rows('#outs', (g, e) => ({ id: e.dataset.id, cong: g('cong').value.trim(), day: g('day').value === '' ? '' : +g('day').value, time: g('time').value, no: g('ono').value })); close();
     const it = [{ kind: 'wkd', id: w, fn: d => ({ ...d, ...v, out: o.map(x => ({ ...keep(d.out, x.id), ...x })) }) }]; if (v.no && v.title && !D('talk', v.no)) it.push({ kind: 'talk', id: v.no, fn: d => ({ ...d, title: v.title }) }); mut(it); },
   svc() { const w = S.week, L = svcRead(); close(); mut([{ kind: 'svc', id: w, fn: d => ({ ...d, items: L.map(x => ({ ...keep(d.items, x.id), ...x })) }) }]); },
@@ -620,7 +624,12 @@ const F = {
     if (nw && all('per').some(p => norm(p.name) === norm(v.name))) return toast('Ya existe una persona con ese nombre'); close(); mut([{ kind: 'per', id, fn: d => ({ ...d, ...v }) }]); },
   grps() { const L = rows('#grps', (g, e) => ({ id: e.dataset.id, name: g('name').value.trim() })).filter(x => x.name), ids = L.map(x => x.id), it = [...L.filter(x => D('grp', x.id)?.name !== x.name).map(x => ({ kind: 'grp', id: x.id, fn: d => ({ ...d, name: x.name }) })), ...all('grp').filter(g => !ids.includes(g.id)).map(g => ({ kind: 'grp', id: g.id, fn: () => null }))]; if (it.length) mut(it); toast('Grupos guardados'); },
   cfg(f) { const v = { cong: f.cong.value.trim(), co: f.co.value.trim(), midDay: +f.midDay.value, midTime: f.midTime.value || '19:30', wkdDay: +f.wkdDay.value, wkdTime: f.wkdTime.value || '10:00', aux: f.aux.checked, hospBy: f.hospBy.value, hospLocal: f.hospLocal.checked, dutyWeek: f.dutyWeek.checked, tasks: f.tasks.value.split('\n').map(x => x.trim()).filter(Boolean), svc: svcRead(), duties: rows('#duties', (g, e) => ({ id: e.dataset.id, name: g('name').value.trim(), n: Math.min(8, Math.max(1, +g('n').value || 1)) })).filter(x => x.name) }; mut([{ kind: 'cfg', id: 'main', fn: d => ({ ...d, ...v }) }]); toast('Ajustes guardados'); },
-  talks(f) { const it = f.t.value.split('\n').map(l => l.trim().match(/^(\d{1,3})[\s.,;:)\t-]+(.+)$/)).filter(Boolean).map(m => ({ kind: 'talk', id: String(+m[1]), fn: d => ({ ...d, title: m[2].trim() }) })); if (!it.length) return toast('Escribe al menos un renglón con número y tema'); close(); mut(it); toast(it.length + ' temas guardados'); },
+  talk(f) {
+    const no = f.dataset.no, v = Object.fromEntries(['title', 'rev', 'ref', 'note', 'until'].map(k => [k, f[k].value.trim()])); v.st = f.st.value; const it = talkSave(no, v); close(); mut(it);
+    const n = v.st ? Object.entries(S.docs.wkd || {}).reduce((a, [w, d]) => a + (d.no === no && talkFix(no, mdate(w, 'wkd')) ? 1 : 0) + (d.out || []).filter(o => o.no === no && talkFix(no, outDate(w, o))).length, 0) : 0;
+    toast(n ? `Guardado. Ya estaba programado en ${n} ${n === 1 ? 'fecha' : 'fechas'}; quedó en Pendientes para cambiarlo.` : it.length > 1 ? 'Guardado. También se actualizó el tema en lo ya programado.' : 'Bosquejo guardado');
+  },
+  talks(f) { const it = f.t.value.split('\n').map(l => l.trim().match(/^(\d{1,3})[\s.,;:)\t-]+(.+)$/)).filter(Boolean).flatMap(m => talkSave(String(+m[1]), { title: m[2].trim() })); if (!it.length) return toast('Escribe al menos un renglón con número y tema'); close(); mut(it); toast(it.filter(x => x.kind === 'talk').length + ' temas guardados'); },
   async usr(f) { try { await api('user_save', { id: +f.dataset.id || 0, name: f.name_ ? '' : $('[name=name]', f).value, username: f.username.value, password: f.password.value, perms: $$('[name=perms]:checked', f).map(x => x.value), admin: f.admin.checked, active: f.active ? f.active.checked : true }); close(); X = {}; render(); toast('Encargado guardado'); } catch (e) { $('.err', f).textContent = e.message; } },
   async upd(f) { try { await api('upd_set', { repo: f.repo.value, branch: f.branch.value, mode: f.mode.value, token: f.token.value }); X = {}; render(); toast('Guardado'); } catch (e) { toast(e.message); } },
   async pass(f) { try { await api('password', { old: f.old.value, new: f.new.value }); f.reset(); toast('Contraseña cambiada. Se cerró la sesión en tus otros dispositivos.'); } catch (e) { toast(e.message); } } };
@@ -644,11 +653,10 @@ document.addEventListener('input', e => {
   if (t.dataset.i === 'talkt' && !isCust()) { t.form.no.value = ''; talkOpts(t.value); talkMsg(); }
 });
 document.addEventListener('change', async e => {
-  const t = e.target, c = t.dataset.c; if (t.name === 'mode' && $('#vis')) $('#vis').hidden = t.value !== 'v';
+  const t = e.target, c = t.dataset.c; if (t.name === 'st' && $('#tun')) $('#tun').hidden = t.value !== 'pau'; if (t.name === 'mode' && $('#vis')) $('#vis').hidden = t.value !== 'v';
   if (t.name === 't' && t.closest('#parts')) { const r = t.closest('.edit>div'), ti = $('[name=title]', r); if (!ti.value || Object.values(PT).some(p => p[1] === ti.value)) ti.value = PT[t.value][1]; $('[name=min]', r).value = PT[t.value][2]; }
   if (c === 'pall') { P.all = t.checked; plist(); } if (c === 'pf' && t.value) { S.pf = t.value; if (S.pt < S.pf) S.pt = add(S.pf, 27); render(); } if (c === 'pt' && t.value) { S.pt = t.value; if (S.pt < S.pf) S.pf = S.pt; if (days(S.pf, S.pt) > 366) { S.pt = add(S.pf, 366); toast('Se muestra un año como máximo'); } render(); } if (c === 'filt') { S.filt = t.value; render(); } if (c === 'nweeks') { S.nweeks = t.value; render(); } if (c === 'pfrom' && t.value) { S.week = monday(t.value); render(); }
   if (c === 'task') { const id = t.dataset.id, v = t.checked; mut([{ kind: 'cln', id: S.week, fn: d => { const x = d.tasks.find(x => x.id === id); if (x) x.done = v; return d; } }]); }
-  if (c === 'nws' && t.files[0]) readNws(t.files[0]);
   if (c === 'restore' && t.files[0]) { let j; try { j = JSON.parse(await t.files[0].text()); } catch {} if (!j?.docs) return toast('El archivo no es un respaldo de JW Programas'); ask('Restaurar respaldo', `Se reemplazará todo por el respaldo del ${String(j.at).slice(0, 10)} (${j.docs.length} registros).`, 'Reemplazar todo', async () => { try { await api('restore', { docs: j.docs }); S.srv = {}; S.rev = 0; await sync(); toast('Respaldo restaurado'); } catch (x) { toast(x.message); } }); }
 });
 addEventListener('beforeunload', e => { if (S.pend.length) e.preventDefault(); });

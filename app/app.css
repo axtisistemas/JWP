@@ -79,6 +79,7 @@ label.c{display:flex;gap:10px;align-items:center;min-height:36px;cursor:pointer}
 .it{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:11px 16px;border-top:1px solid var(--line);min-height:56px} .it:first-child{border-top:0}
 button.it:hover{background:var(--accbg)} .it b{font-weight:650} .it small{display:block;color:var(--mute);font-size:14px}
 .tag{font-size:13px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--accbg);white-space:nowrap} .tag.w{background:var(--warnbg);color:var(--warn)}
+.tag.b{background:var(--badbg);color:var(--bad)} .lg{display:flex;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14.5px} .lg>b{flex:0 0 92px;font-weight:600} .lg>span{overflow-wrap:anywhere} .lg small{display:block;color:var(--mute)}
 .tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:16px;padding:3px} .tabs button{flex:none;min-height:40px;padding:6px 14px;border-radius:20px;font-weight:600;color:var(--mute)} .tabs button.on{background:var(--deep);color:#fff}
 .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px} .box h2{font-size:19px;margin-bottom:6px} .box>p{margin-bottom:14px;color:var(--mute);max-width:68ch}
 .edit{display:grid;gap:8px;margin-bottom:12px} .edit>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}

@@ -9,9 +9,9 @@ Aplicación web para programar las asignaciones de la congregación: reunión de
 - **Completar:** llena los espacios vacíos de una o varias semanas; se puede deshacer.
 - **Programa de entre semana:** se pega el texto de la Guía de actividades y se separan las partes, minutos y canciones.
 - **Pendientes:** lo que falta por completar, por área y fechas; se puede copiar como texto.
-- **Personas:** se importan del CSV de New World Scheduler. No se guardan direcciones, fechas de nacimiento ni notas de NWS.
+- **Personas:** asignaciones que puede tener cada quien, grupo, teléfono y fechas en que no está disponible.
 - **Avisos:** mensaje de WhatsApp listo por persona; marca a quién ya se avisó y si algo cambió después.
-- **Discursos:** temas y última fecha en que se presentó cada uno.
+- **Discursos:** temas, última fecha en que se presentó cada uno y su estado (disponible, pausado, cancelado, versión revisada) con carta, notas e historial.
 - **Imprimir:** programas, tareas y hojitas de asignación, en papel o PDF.
 - **Ajustes:** reuniones, tareas, grupos, encargados, respaldo, actividad y actualizaciones desde GitHub.
 
@@ -28,9 +28,8 @@ Requisitos: PHP 8.1 o más nuevo con `pdo_mysql`, `mbstring`, `zip` y `curl`; Ma
 ## Primeros pasos
 
 1. **Ajustes → Congregación:** días, horarios y tareas.
-2. **Personas → Importar de NWS.** En NWS Desktop: *Congregation → Import or Export → Export → Persons* (CSV).
-3. Marca a los conductores de La Atalaya: NWS no incluye esa columna.
-4. **Ajustes → Encargados:** crea los accesos.
+2. **Personas:** agrega a cada uno y marca sus asignaciones.
+3. **Ajustes → Encargados:** crea los accesos.
 
 ## Actualizaciones
 
