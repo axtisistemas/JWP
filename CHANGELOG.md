@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.2.4 (29 dic 2026)
+**Cambios**
+- Programa impreso de fin de semana con color: fecha en una franja, tema y orador resaltados, semanas especiales en dorado. Ya no repite la hora de la reunión.
+- Los oradores que salen se imprimen en un solo renglón con número de bosquejo, día y hora a la derecha.
+
 ## 0.2.3 (29 dic 2026)
 **Cambios**
 - Discursos incompletos: se pueden guardar, pero la semana indica qué falta. En los que salen: día, hora o número de bosquejo; en los de aquí: bosquejo y, si es visitante, nombre y congregación. El teléfono es opcional.
