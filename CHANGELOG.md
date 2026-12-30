@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.2.3 (29 dic 2026)
+**Cambios**
+- Discursos incompletos: se pueden guardar, pero la semana indica qué falta. En los que salen: día, hora o número de bosquejo; en los de aquí: bosquejo y, si es visitante, nombre y congregación. El teléfono es opcional.
+- En Discursos hay una lista de pendientes de completar; al tocar uno se abre su semana.
+- Para guardar un orador que sale hay que escribir la congregación.
+
 ## 0.2.2 (29 dic 2026)
 **Cambios**
 - Al asignar la hospitalidad por grupos se elige un solo grupo de una lista, ordenada por el que lleva más tiempo sin atenderla. «Completar» sigue ese mismo orden.

@@ -65,6 +65,7 @@ label.c{display:flex;gap:10px;align-items:center;min-height:36px;cursor:pointer}
 .sec+.ln,.area>header+.ln{border-top:0}
 .ln .lb{font-size:15.5px;line-height:1.3} .ln .lb small{display:block;font-size:13.5px;color:var(--mute)}
 .ln .lb button{font-weight:600;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.ln .lb .miss{display:inline-flex;gap:6px;align-items:center;margin:3px 0;padding:3px 9px;border-radius:8px;background:var(--warnbg);color:var(--warn);font-size:13.5px;line-height:1.25;text-decoration:none} .ln .lb:has(.miss){display:grid;justify-items:start} .miss svg{width:16px;height:16px;flex:none}
 .ln .sl{display:grid;gap:5px}
 .slot{width:100%;min-height:40px;padding:6px 12px;border-radius:9px;text-align:left;font-weight:600;background:var(--accbg);display:flex;align-items:center;gap:8px;line-height:1.2}
 .slot small{font-weight:450;color:var(--mute);font-size:13px} .slot:not(:disabled):hover{box-shadow:inset 0 0 0 2px var(--acc)}

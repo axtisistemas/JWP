@@ -3,7 +3,7 @@
 //  JW Programas — interfaz
 //  Datos: S.srv = lo confirmado por el servidor; S.docs = eso + cambios pendientes de guardar.
 // ============================================================
-const APP_V = '0.2.2';
+const APP_V = '0.2.3';
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -126,6 +126,10 @@ const hasHosp = w => !isCO(w) && (D('wkd', w)?.mode === 'v' || cfg().hospLocal);
 const gnames = L => (L || []).map(g => D('grp', g)?.name).filter(Boolean).join(', ');
 const coName = () => cfg().co || 'Superintendente de circuito';
 const outDate = (w, o) => o.day === undefined || o.day === '' ? mdate(w, 'wkd') : add(w, +o.day);
+// Datos que faltan para dar por completo un discurso (el teléfono es opcional)
+const talkMiss = d => [d.mode === 'v' && !d.vname && 'nombre del visitante', d.mode === 'v' && !d.vcong && 'congregación', !d.no && !d.title && 'bosquejo'].filter(Boolean);
+const noDay = o => o.day === undefined || o.day === '';
+const outMiss = o => [!o.cong && 'congregación', noDay(o) && 'día', !o.time && 'hora', !o.no && 'número de bosquejo'].filter(Boolean);
 const isCO = w => D('wk', w)?.type === 'co';
 function getP(d, p) { const [a, b, c] = p.split('/'), L = { p: 'parts', i: 'items', t: 'tasks', o: 'out' }[a]; if (c) return (L ? d[L]?.find(x => x.id === b) : d[a]?.[b])?.[c]; return b ? d[a]?.[b] : d[a]; }
 function setP(d, p, v) {
@@ -165,7 +169,8 @@ function slots(w) { // todos los espacios de una semana: {kind,path,label,q,date
 function progress(w) { // [llenos, total] por área
   const r = {}; for (const k in AREAS) r[k] = [0, 0];
   for (const s of slots(w)) { r[s.kind][1]++; if (s.pid || s.def) r[s.kind][0]++; }
-  if (meets(w, 'wkd') && !isCO(w)) { const d = W('wkd', w); if (d.mode === 'v') { r.wkd[1]++; if (d.vname) r.wkd[0]++; } if (hasHosp(w) && hospG(w)) { r.wkd[1]++; if (d.hospg?.length) r.wkd[0]++; } }
+  if (meets(w, 'wkd')) for (const o of W('wkd', w).out || []) { r.wkd[1]++; if (!outMiss(o).length) r.wkd[0]++; }
+  if (meets(w, 'wkd') && !isCO(w)) { const d = W('wkd', w); r.wkd[1]++; if (!talkMiss(d).length) r.wkd[0]++; if (hasHosp(w) && hospG(w)) { r.wkd[1]++; if (d.hospg?.length) r.wkd[0]++; } }
   if (all('grp').length) { r.cln[1]++; if (W('cln', w).g?.length) r.cln[0]++; }
   return r;
 }
@@ -276,6 +281,7 @@ function slotBtn(s) {
 V.semana = () => {
   const w = S.week, L = slots(w), by = {}, k = D('wk', w) || {}; for (const s of L) by[s.kind + '|' + s.path] = s;
   const B = (kind, p) => by[kind + '|' + p] ? slotBtn(by[kind + '|' + p]) : '';
+  const miss = L => L.length ? `<button class="miss" data-a="wkd" ${can('wkd') ? '' : 'disabled'}>${ico('ojo')}Falta: ${h(L.join(', '))}</button>` : '';
   const ln = (label, sub, btns, cls = 'k') => `<div class="ln ${cls}"><div class="lb">${label}${sub ? `<small>${sub}</small>` : ''}</div><div class="sl">${btns}</div></div>`;
   const area = (id, sub, act, body) => `<section class="area" id="a-${id}"><header><div class="grow"><h2>${AREAS[id]}</h2><p>${sub}</p></div>${can(id) ? act : ''}</header>${body}</section>`;
   const none = t => `<p class="empty">${t}</p>`, c = cfg();
@@ -294,10 +300,10 @@ V.semana = () => {
   // Fin de semana
   let wk; if (!meets(w, 'wkd')) wk = none('No hay reunión de fin de semana.');
   else {
-    const d = W('wkd', w), tt = d.no || d.title ? `${d.no ? 'Núm. ' + h(d.no) : ''} ${h(d.title || D('talk', d.no)?.title || '')}` : 'Sin tema todavía';
-    wk = ln('Presidente', '', B('wkd', 'chair')) + ln('Discurso público', tt, isCO(w) ? `<div class="slot"><span>${h(c.co || 'Superintendente de circuito')}</span></div>` : d.mode === 'v' ? `<button class="slot ${d.vname ? '' : 'e'}" data-a="wkd" data-k="v" ${can('wkd') ? '' : 'disabled'}><span>${h(d.vname || 'Orador visitante')} <small>${h(d.vcong || '')}</small></span></button>` : B('wkd', 'speaker'))
+    const d = W('wkd', w), tt = d.no || d.title ? `${d.no ? 'Núm. ' + h(d.no) : ''} ${h(d.title || D('talk', d.no)?.title || '')}` : '', tm = isCO(w) ? [] : talkMiss(d);
+    wk = ln('Presidente', '', B('wkd', 'chair')) + ln('Discurso público' + miss(tm), tt, isCO(w) ? `<div class="slot"><span>${h(c.co || 'Superintendente de circuito')}</span></div>` : d.mode === 'v' ? `<button class="slot ${!d.vname ? 'e' : tm.length ? 'w' : ''}" data-a="wkd" data-k="v" ${can('wkd') ? '' : 'disabled'}><span>${h(d.vname || 'Orador visitante')} <small>${h(d.vcong || '')}</small></span></button>` : B('wkd', 'speaker'))
       + ln('Conductor de La Atalaya', '', B('wkd', 'wtc')) + (isCO(w) ? '' : ln('Lector de La Atalaya', '', B('wkd', 'wtr'))) + ln('Oración final', '', B('wkd', 'pray2')) + (hasHosp(w) ? ln('Hospitalidad', '', hospG(w) ? `<button class="slot ${gnames(d.hospg) ? '' : 'e'}" data-a="hospg" data-k="hg" ${can('wkd') ? '' : 'disabled'}><span>${h(gnames(d.hospg) || 'Elegir grupo')}</span></button>` : B('wkd', 'hosp')) : '')
-      + (d.out || []).map(o => ln('Sale a ' + h(o.cong || 'otra congregación'), h([dlong(outDate(w, o)) + (o.time ? ', ' + o.time : ''), o.no ? 'núm. ' + o.no : ''].filter(Boolean).join(' · ')), B('wkd', `o/${o.id}/who`))).join('');
+      + (d.out || []).map(o => ln('Sale a ' + h(o.cong || 'otra congregación') + miss(outMiss(o)), h([noDay(o) ? '' : dlong(outDate(w, o)), o.time, o.no ? 'núm. ' + o.no : ''].filter(Boolean).join(' · ')), B('wkd', `o/${o.id}/who`))).join('');
   }
   // Tareas
   const ms = c.dutyWeek ? [['w', 'Toda la semana']] : [['mid', 'Entre semana'], ['wkd', 'Fin de semana']].filter(m => meets(w, m[0]));
@@ -369,14 +375,14 @@ function outGuess(o) { // si el día y la hora venían escritos entre paréntesi
   let H = +hr[1]; if (/^p/.test(hr[3] || '') && H < 12) H += 12; if (/^a/.test(hr[3] || '') && H === 12) H = 0;
   return { ...o, cong: m[1], day: /sab/.test(t) ? 5 : 6, time: String(H).padStart(2, '0') + ':' + (hr[2] || '00') };
 }
-const outRow = x => { const o = outGuess(x); return `<div data-id="${h(o.id)}"><input name="cong" value="${h(o.cong)}" placeholder="Congregación" aria-label="Congregación" style="flex:1 1 100%"><select name="day" aria-label="Día" style="flex:1 1 118px">${opts({ 5: 'Sábado', 6: 'Domingo' }, o.day ?? cfg().wkdDay)}</select><input name="time" type="time" value="${h(o.time)}" aria-label="Hora de la reunión" style="flex:1 1 118px"><input name="ono" type="number" value="${h(o.no)}" placeholder="Núm." aria-label="Número de discurso" style="flex:0 1 84px"><button type="button" class="btn s d" data-a="rm">Quitar</button></div>`; };
+const outRow = x => { const o = outGuess(x); return `<div data-id="${h(o.id)}"><input name="cong" value="${h(o.cong)}" placeholder="Congregación" aria-label="Congregación" required style="flex:1 1 100%"><select name="day" aria-label="Día" style="flex:1 1 118px"><option value="">Día</option>${opts({ 5: 'Sábado', 6: 'Domingo' }, o.day)}</select><input name="time" type="time" value="${h(o.time)}" aria-label="Hora de la reunión" style="flex:1 1 118px"><input name="ono" type="number" value="${h(o.no)}" placeholder="Núm." aria-label="Número de discurso" style="flex:0 1 84px"><button type="button" class="btn s d" data-a="rm">Quitar</button></div>`; };
 const talkOf = t => Object.entries(S.docs.talk || {}).find(([, d]) => norm(d.title) === norm(t))?.[0];
 function wkdPanel() {
   const d = W('wkd', S.week), v = d.mode === 'v', title = d.title || D('talk', d.no)?.title || '', cu = !!(d.no || title) && !(D('talk', d.no) && norm(D('talk', d.no).title) === norm(title));
   panel('Discurso público', dlong(mdate(S.week, 'wkd')), `<form data-f="wkd" id="fw" class="stack" autocomplete="off"><div><div class="row" style="flex-wrap:nowrap;align-items:end">${fld('Número', 'no', d.no, 'number', 'min="1" style="width:100px" data-i="talkno"')}<div class="grow">${fld('Tema', 'title', title, 'text', 'data-i="talkt"')}</div></div><div id="topts" class="topts"></div><p class="mute sm" id="tlast" style="margin:8px 0"></p><button type="button" class="btn s" data-a="tcust" id="tcu" aria-pressed="${cu}">Personalizado</button></div>
     <fieldset><legend>Orador</legend><label class="c"><input type="radio" name="mode" value="l" ${v ? '' : 'checked'}>De la congregación</label><label class="c"><input type="radio" name="mode" value="v" ${v ? 'checked' : ''}>Visitante</label></fieldset>
     <div class="grid2" id="vis" ${v ? '' : 'hidden'}>${fld('Nombre del visitante', 'vname', d.vname)}${fld('Congregación', 'vcong', d.vcong)}${fld('Teléfono', 'vtel', d.vtel, 'tel')}</div>
-    <fieldset><legend>Oradores que salen este fin de semana</legend><p class="mute sm">Pon el día y la hora de la reunión de la congregación a la que van.</p><div class="edit" id="outs">${(d.out || []).map(outRow).join('')}</div><button type="button" class="btn s" data-a="addout">Agregar salida</button></fieldset></form>`, '<button class="btn p" form="fw">Guardar</button>');
+    <fieldset><legend>Oradores que salen este fin de semana</legend><p class="mute sm">Pon el día y la hora de la reunión a la que van. Si aún no tienes algún dato, guarda y quedará marcado como pendiente.</p><div class="edit" id="outs">${(d.out || []).map(outRow).join('')}</div><button type="button" class="btn s" data-a="addout">Agregar salida</button></fieldset></form>`, '<button class="btn p" form="fw">Guardar</button>');
   talkMsg();
 }
 const isCust = () => $('#tcu').getAttribute('aria-pressed') === 'true';
@@ -450,7 +456,7 @@ function notices(w) {
   const m = {}; for (const s of slots(w)) if (s.pid && person(s.pid)) (m[s.pid] ??= []).push(s);
   return Object.entries(m).map(([pid, L]) => {
     const p = person(pid), c = cfg(), lines = L.map(s => { const st = partner(s), o = s.q === 'out' && W('wkd', w).out.find(x => s.path.includes('/' + x.id + '/')), i = s.kind === 'svc' && W('svc', w).items.find(x => s.path.includes('/' + x.id + '/')), x = s.kind === 'mid' && W('mid', w).parts.find(x => s.path.startsWith('p/' + x.id + '/')), hp = x && PT[x.t][0] === 'M' && /a2?$/.test(s.path) && getP(W('mid', w), s.path.replace(/a(2?)$/, 'b$1'));
-      return '• ' + (s.mt === 'w' ? 'toda la semana' : s.kind === 'cln' ? 'semana del ' + wlabel(w) : dlong(s.date) + (i ? ', ' + i.time + (i.place ? ', ' + i.place : '') : o && o.time ? ', ' + o.time : '')) + ': ' + s.label + (x?.note ? ` (${x.note})` : '') + (st ? ', con ' + pname(st) : hp ? ', con ' + pname(hp) + ' de ayudante' : '') + (o && o.no ? ', núm. ' + o.no : '') + (s.path === 'speaker' && W('wkd', w).no ? ', núm. ' + W('wkd', w).no : ''); });
+      return '• ' + (s.mt === 'w' ? 'toda la semana' : s.kind === 'cln' ? 'semana del ' + wlabel(w) : o && noDay(o) ? 'fin de semana del ' + dlong(s.date).replace(/^\S+ /, '') + ' (día por confirmar)' : dlong(s.date) + (i ? ', ' + i.time + (i.place ? ', ' + i.place : '') : o ? ', ' + (o.time || 'hora por confirmar') : '')) + ': ' + s.label + (x?.note ? ` (${x.note})` : '') + (st ? ', con ' + pname(st) : hp ? ', con ' + pname(hp) + ' de ayudante' : '') + (o && o.no ? ', núm. ' + o.no : '') + (s.path === 'speaker' && W('wkd', w).no ? ', núm. ' + W('wkd', w).no : ''); });
     const text = `Hola, ${p.name.split(' ')[0]}. Te comparto lo que tienes asignado:\n\n${lines.join('\n')}\n\nSi no puedes atender alguna, avísame con tiempo para buscar a alguien más. ¡Gracias!`;
     let n = 0; for (const ch of lines.join()) n = (n * 31 + ch.charCodeAt(0)) | 0; return { pid, p, lines, text, hash: String(n) };
   }).sort((a, b) => cmp(a.p.name, b.p.name));
@@ -463,10 +469,19 @@ V.avisos = () => {
 };
 
 // ---------- Vista: discursos ----------
+function pendTalks() { // desde esta semana, discursos ya empezados a los que les falta algún dato
+  const out = [], m = monday(today());
+  for (const [w, d] of Object.entries(S.docs.wkd || {})) { if (w < m || !meets(w, 'wkd')) continue;
+    if (!isCO(w) && (d.mode === 'v' || d.speaker || d.no || d.title)) { const L = [...(d.mode !== 'v' && !d.speaker ? ['orador'] : []), ...talkMiss(d)]; if (L.length) out.push({ w, t: d.mode === 'v' ? 'Viene: ' + (d.vname || 'visitante') + (d.vcong ? ', ' + d.vcong : '') : 'Local: ' + (d.speaker ? pname(d.speaker) : 'sin orador'), L }); }
+    for (const o of d.out || []) { const L = [...(o.who ? [] : ['orador']), ...outMiss(o)]; if (L.length) out.push({ w, t: 'Sale: ' + (o.who ? pname(o.who) + ', a ' : 'a ') + (o.cong || 'otra congregación'), L }); }
+  }
+  return out.sort((a, b) => a.w.localeCompare(b.w));
+}
 V.discursos = () => {
+  const PL = pendTalks(), pl = PL.length ? `<section style="margin-bottom:22px"><h2 style="font-size:19px;margin-bottom:8px">Pendientes de completar (${PL.length})</h2><div class="list">${PL.map(x => `<button class="it" data-a="gotalk" data-w="${x.w}" style="flex-wrap:wrap"><b style="width:64px">${dm(mdate(x.w, 'wkd'))}</b><span class="grow" style="flex-basis:180px">${h(x.t)}</span><span class="tag w" style="white-space:normal">Falta: ${h(x.L.join(', '))}</span></button>`).join('')}</div></section>` : '';
   const T = talkDates(), t = S.docs.talk || {}, ks = [...new Set([...Object.keys(t), ...Object.keys(T)])], q = norm(S.q), now = today();
   const L = ks.map(no => ({ no, title: t[no]?.title || '', last: (T[no] || []).filter(w => w <= now).pop(), next: (T[no] || []).find(w => w > now) })).filter(x => !q || x.no === q || norm(x.title).includes(q)).sort((a, b) => S.filt === 'num' ? a.no - b.no : (a.next ? 1 : 0) - (b.next ? 1 : 0) || (a.last || '').localeCompare(b.last || '') || a.no - b.no);
-  return `<div class="head"><h1 class="grow">Discursos públicos</h1>${can('wkd') ? '<button class="btn p" data-a="talks">Agregar temas</button>' : ''}</div><div class="grid2" style="margin-bottom:14px"><input type="search" data-i="pers" value="${h(S.q)}" placeholder="Buscar por número o tema" aria-label="Buscar discurso"><select data-c="filt" aria-label="Orden">${opts({ todos: 'Primero los que llevan más tiempo', num: 'Por número' }, S.filt)}</select></div>`
+  return `<div class="head"><h1 class="grow">Discursos públicos</h1>${can('wkd') ? '<button class="btn p" data-a="talks">Agregar temas</button>' : ''}</div>${pl}<div class="grid2" style="margin-bottom:14px"><input type="search" data-i="pers" value="${h(S.q)}" placeholder="Buscar por número o tema" aria-label="Buscar discurso"><select data-c="filt" aria-label="Orden">${opts({ todos: 'Primero los que llevan más tiempo', num: 'Por número' }, S.filt)}</select></div>`
     + (L.length ? `<div class="list">${L.map(x => `<div class="it"><b style="width:44px">${h(x.no)}</b><span class="grow">${h(x.title || 'Sin tema capturado')}</span>${x.next ? `<span class="tag">Programado ${dm(x.next)}</span>` : ''}<span class="mute sm">${x.last ? 'Último: ' + dm(x.last) + ' ' + x.last.slice(0, 4) : 'Sin registro'}</span></div>`).join('')}</div>` : '<div class="box"><h2>Sin discursos</h2><p>Agrega tu lista de temas, uno por renglón con su número. Así, al programar basta con escribir el número y verás cuándo se presentó por última vez.</p></div>');
 };
 
@@ -482,7 +497,7 @@ V.imprimir = () => {
       const co = x.t === 'cbs' && isCO(w), who = co ? h(c.co) : [nm(x.a), nm(x.b)].filter(Boolean).join(' / ') + (c.aux && (x.a2 || x.b2) ? `<br><small>Sala auxiliar: ${[nm(x.a2), nm(x.b2)].filter(Boolean).join(' / ')}</small>` : '');
       b += tr(T(m), `${co ? 'Discurso de servicio' : h(x.title || PT[x.t][1])} <small>(${h(x.min)} min)</small>`, who); m += +x.min + (s === 'M' || x.t === 'br' ? 1 : 0); }
     return wk(w, dlong(mdate(w, 'mid')) + (d.reading ? ' · ' + d.reading : ''), `<p style="margin-bottom:4px"><b>Presidente:</b> ${nm(d.chair)}${c.aux && d.auxc ? ` &nbsp; <b>Consejero, sala auxiliar:</b> ${nm(d.auxc)}` : ''}</p><table>${b}${tr(T(m), 'Palabras de conclusión', nm(d.chair))}${tr(T(m + 3), 'Canción ' + h(d.songs?.[2]) + ' y oración', nm(d.pray2))}</table>`); }).join(''));
-  if (S.print === 'wkd') body = sheet('Reunión de fin de semana', ws.map(w => { if (!meets(w, 'wkd')) return wk(w, wlabel(w), nomeet); const d = W('wkd', w), r = (a, b) => b ? `<tr><td style="width:36%">${a}</td><td><b>${b}</b></td></tr>` : ''; return wk(w, dlong(mdate(w, 'wkd')) + ', ' + c.wkdTime, `<table>${r('Presidente', nm(d.chair))}${r('Tema', h(d.title || D('talk', d.no)?.title))}${r('Orador', isCO(w) ? h(c.co) : d.mode === 'v' ? h([d.vname, d.vcong].filter(Boolean).join(', ')) : nm(d.speaker))}${r('Conductor de La Atalaya', nm(d.wtc))}${isCO(w) ? '' : r('Lector de La Atalaya', nm(d.wtr))}${r('Oración final', nm(d.pray2) || (isCO(w) ? h(coName()) : ''))}${hasHosp(w) ? r('Hospitalidad', hospG(w) ? h(gnames(d.hospg)) : nm(d.hosp)) : ''}${(d.out || []).map(o => r(`Sale a ${h(o.cong)} <small>(${h(DIAS[(pd(outDate(w, o)).getUTCDay() + 6) % 7] + (o.time ? ', ' + o.time : ''))})</small>`, nm(o.who))).join('')}</table>`); }).join(''));
+  if (S.print === 'wkd') body = sheet('Reunión de fin de semana', ws.map(w => { if (!meets(w, 'wkd')) return wk(w, wlabel(w), nomeet); const d = W('wkd', w), r = (a, b) => b ? `<tr><td style="width:36%">${a}</td><td><b>${b}</b></td></tr>` : ''; return wk(w, dlong(mdate(w, 'wkd')) + ', ' + c.wkdTime, `<table>${r('Presidente', nm(d.chair))}${r('Tema', h(d.title || D('talk', d.no)?.title))}${r('Orador', isCO(w) ? h(c.co) : d.mode === 'v' ? h([d.vname, d.vcong].filter(Boolean).join(', ')) : nm(d.speaker))}${r('Conductor de La Atalaya', nm(d.wtc))}${isCO(w) ? '' : r('Lector de La Atalaya', nm(d.wtr))}${r('Oración final', nm(d.pray2) || (isCO(w) ? h(coName()) : ''))}${hasHosp(w) ? r('Hospitalidad', hospG(w) ? h(gnames(d.hospg)) : nm(d.hosp)) : ''}${(d.out || []).map(o => r(`Sale a ${h(o.cong)} ${noDay(o) && !o.time ? '' : `<small>(${h([noDay(o) ? '' : DIAS[o.day], o.time].filter(Boolean).join(', '))})</small>`}`, nm(o.who))).join('')}</table>`); }).join(''));
   if (S.print === 'dut') body = sheet('Tareas en las reuniones', `<table><thead><tr><th>Fecha</th>${c.duties.map(t => `<th>${h(t.name)}</th>`).join('')}</tr></thead><tbody>${ws.flatMap(w => (c.dutyWeek ? ['w'] : ['mid', 'wkd']).filter(m => m === 'w' || meets(w, m)).map(m => `<tr style="break-inside:avoid"><td><b>${m === 'w' ? h(wlabel(w)) : h(DIAS[(pd(mdate(w, m)).getUTCDay() + 6) % 7].slice(0, 3)) + ' ' + dm(mdate(w, m))}</b></td>${c.duties.map(t => `<td>${[...Array(t.n)].map((_, i) => nm(W('dut', w)[m]?.[t.id + i])).filter(Boolean).join('<br>')}</td>`).join('')}</tr>`)).join('')}</tbody></table>`);
   if (S.print === 'svc') body = sheet('Salidas al servicio', ws.map(w => wk(w, wlabel(w), `<table>${[...W('svc', w).items].sort((a, b) => a.day - b.day || a.time.localeCompare(b.time)).map(i => `<tr><td style="width:34%">${h(DIAS[i.day])} ${dm(add(w, +i.day))}, ${h(i.time)}</td><td>${h(i.place)}</td><td class="n">${nm(i.cond)}</td></tr>`).join('')}</table>`)).join(''));
   if (S.print === 'cln') body = sheet('Limpieza y mantenimiento', `<table>${ws.map(w => { const d = W('cln', w); return `<tr><td style="width:36%"><b>${h(wlabel(w))}</b></td><td>${h((d.g || []).map(g => D('grp', g)?.name).filter(Boolean).join(', '))}</td><td>${(d.tasks || []).map(t => h(t.title) + (t.who ? ': <b>' + nm(t.who) + '</b>' : '')).join('<br>')}</td></tr>`; }).join('')}</table>`);
@@ -524,6 +539,7 @@ const A = {
   close, yes() { const f = yes; close(); f(); }, go(e) { S.view = e.v; S.q = ''; S.filt = 'todos'; X = {}; render(); scrollTo(0, 0); }, week(e) { S.week = e.w; render(); }, mv(e) { S.week = +e.n ? add(S.week, +e.n) : monday(today()); render(); },
   jump(e) { $('#a-' + e.v).scrollIntoView({ behavior: 'smooth' }); }, tab(e) { S.tab = e.v; X = {}; render(); }, ptab(e) { S.print = e.v; render(); }, print() { window.JWP_DEMO ? toast('En la vista previa no se puede imprimir; en tu servidor abre la impresión.') : print(); },
   slot(e) { const s = slots(S.week).find(s => s.kind + '|' + s.path === e.k); if (s) picker(s); }, pick(e) { const s = P.s; close(); assign([{ kind: s.kind, id: s.id, path: s.path, pid: e.id }], `${pname(e.id)}: ${s.label}`); }, unassign() { const s = P.s; close(); assign([{ kind: s.kind, id: s.id, path: s.path, pid: '' }], 'Asignación quitada'); },
+  gotalk(e) { S.view = 'semana'; S.week = e.w; S.q = ''; S.filt = 'todos'; render(); scrollTo(0, 0); if (can('wkd')) wkdPanel(); },
   mid: midPanel, wkd: wkdPanel, rm(e, el) { el.closest('.edit>div').remove(); }, up(e, el) { const r = el.closest('.edit>div'); r.previousElementSibling?.before(r); el.focus(); },
   addpart() { addTo('#parts', partRow({ id: uid(), t: 'liv', title: '', min: 15 })); }, addout() { addTo('#outs', outRow({ id: uid() })); }, addaway() { addTo('#aways', awayRow({})); }, addduty() { addTo('#duties', dutyRow({ id: 't' + uid(), n: 1 })); }, addsvc() { addTo('#svcs', svcRow({ id: 's' + uid(), day: 5, time: '09:30', place: '' })); }, addgrp() { addTo('#grps', grpRow({ id: 'g' + uid(), name: '' })); },
   parse() {
@@ -562,7 +578,7 @@ const F = {
     mut([{ kind: 'mid', id: w, fn: d => ({ ...d, songs: so, reading: rd, parts: L.map(x => ({ ...keep(d.parts, x.id), ...x })) }) }]); toast('Programa guardado'); },
   wkd(f) {
     if (!isCust()) { const t = f.title.value.trim(), no = f.no.value || (t && talkOf(t)) || ''; if ((no || t) && !(D('talk', no) && norm(D('talk', no).title) === norm(t))) { toast('Elige el tema de la lista o usa Personalizado.'); return f.title.focus(); } f.no.value = no; }
-    const w = S.week, v = Object.fromEntries(['no', 'title', 'vname', 'vcong', 'vtel'].map(k => [k, f[k].value.trim()])); v.mode = f.mode.value; const o = rows('#outs', (g, e) => ({ id: e.dataset.id, cong: g('cong').value.trim(), day: +g('day').value, time: g('time').value, no: g('ono').value })); close();
+    const w = S.week, v = Object.fromEntries(['no', 'title', 'vname', 'vcong', 'vtel'].map(k => [k, f[k].value.trim()])); v.mode = f.mode.value; const o = rows('#outs', (g, e) => ({ id: e.dataset.id, cong: g('cong').value.trim(), day: g('day').value === '' ? '' : +g('day').value, time: g('time').value, no: g('ono').value })); close();
     const it = [{ kind: 'wkd', id: w, fn: d => ({ ...d, ...v, out: o.map(x => ({ ...keep(d.out, x.id), ...x })) }) }]; if (v.no && v.title && !D('talk', v.no)) it.push({ kind: 'talk', id: v.no, fn: d => ({ ...d, title: v.title }) }); mut(it); },
   svc() { const w = S.week, L = svcRead(); close(); mut([{ kind: 'svc', id: w, fn: d => ({ ...d, items: L.map(x => ({ ...keep(d.items, x.id), ...x })) }) }]); },
   clng(f) { const g = $$('[name=g]:checked', f).map(x => x.value), w = S.week; close(); mut([{ kind: 'cln', id: w, fn: d => ({ ...d, g }) }]); },
