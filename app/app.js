@@ -3,7 +3,7 @@
 //  JW Programas — interfaz
 //  Datos: S.srv = lo confirmado por el servidor; S.docs = eso + cambios pendientes de guardar.
 // ============================================================
-const APP_V = '0.5.0';
+const APP_V = '0.5.1';
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -363,9 +363,9 @@ function parseMid(txt) { // texto copiado de la Guía de actividades
     const p = l.match(/^(\d{1,2})\.\s*(.+)$/), mi = l.match(/\((\d{1,2})\s*mins?\.?\)/i);
     if (p) {
       let title = p[2].replace(/\(\d{1,2}\s*mins?\.?\).*$/i, '').trim(); const t = norm(title);
-      let ty = sec === 'V' ? (/estudio biblico de la congregacion/.test(t) ? 'cbs' : 'liv') : sec === 'T' ? (/perlas/.test(t) ? 'gems' : /lectura de la biblia/.test(t) ? 'br' : 'ttalk')
-        : /empiece/.test(t) ? 'ic' : /revisita/.test(t) ? 'rv' : /discipulos/.test(t) ? 'bs' : /explique/.test(t) ? 'ex' : /discurso/.test(t) ? 'st' : 'ic';
-      r.parts.push({ id: uid() + r.parts.length, t: ty, title, min: PT[ty][2] });
+      let ty = sec === 'V' ? (/estudio biblico de (la )?congregacion/.test(t) ? 'cbs' : 'liv') : sec === 'T' ? (/perlas/.test(t) ? 'gems' : /lectura de la biblia/.test(t) ? 'br' : 'ttalk')
+        : /empiece/.test(t) ? 'ic' : /revisita/.test(t) ? 'rv' : /discipulos/.test(t) ? 'bs' : /explique|que dirias/.test(t) ? 'ex' : /discurso/.test(t) ? 'st' : 'ic';
+      r.parts.push({ id: uid() + r.parts.length, t: ty, title, min: PT[ty][2], ...(/que dirias/.test(t) ? { solo: true } : {}) });
     }
     const x = r.parts[r.parts.length - 1];
     if (mi && x && !/palabras de conclusion/.test(n) && !x.ok) { x.min = +mi[1]; x.ok = 1; const a = l.slice(l.indexOf(mi[0]) + mi[0].length).trim();
@@ -551,12 +551,18 @@ V.imprimir = () => {
   const ws = [...Array(+S.nweeks)].map((_, i) => add(S.week, i * 7)), c = cfg(), nm = id => id ? h(pname(id)) : '';
   const sheet = (t, b) => `<article class="sheet"><table class="pg"><thead><tr><th><div class="top"><h2>${t}</h2><b>${h(c.cong)}</b></div></th></tr></thead><tbody><tr><td>${b}</td></tr></tbody></table></article>` /* el thead se repite en cada hoja impresa */, wk = (w, d, b) => `<section class="week ${D('wk', w)?.type ? 'sp' : ''}"><h3>${h(d)}${D('wk', w)?.type ? '<span> · ' + h(WTYPE[D('wk', w).type]) + '</span>' : ''}</h3>${b}</section>`;
   const nomeet = '<p>No hay reunión.</p>', tr = (a, b, n) => `<tr><td class="h">${a}</td><td>${b}</td><td class="n">${n}</td></tr>`; let body = '';
-  if (S.print === 'mid') body = sheet('Reunión de entre semana', ws.map(w => {
-    if (!meets(w, 'mid')) return wk(w, wlabel(w), nomeet); const d = W('mid', w), T = m => clock(c.midTime, m); let m = 6, sec = '', b = tr(T(0), 'Canción ' + h(d.songs?.[0]) + ' y oración', nm(d.pray1)) + tr(T(5), 'Palabras de introducción', nm(d.chair));
-    for (const x of d.parts) { const s = PT[x.t][0]; if (s !== sec) { sec = s; b += `<tr class="s"><td colspan="3"><div class="sec" style="--c:var(--${SECS[s][1]})">${SECS[s][0]}</div></td></tr>`; if (s === 'V') { b += tr(T(m), 'Canción ' + h(d.songs?.[1]), ''); m += 5; } }
-      const co = x.t === 'cbs' && isCO(w), who = co ? h(c.co) : [nm(x.a), nm(x.b)].filter(Boolean).join(' / ') + (c.aux && (x.a2 || x.b2) ? `<br><small>Sala auxiliar: ${[nm(x.a2), nm(x.b2)].filter(Boolean).join(' / ')}</small>` : '');
-      b += tr(T(m), `${co ? 'Discurso de servicio' : h(x.title || PT[x.t][1])} <small>(${h(x.min)} min)</small>`, who); m += +x.min + (s === 'M' || x.t === 'br' ? 1 : 0); }
-    return wk(w, dlong(mdate(w, 'mid')) + (d.reading ? ' · ' + d.reading : ''), `<p style="margin-bottom:4px"><b>Presidente:</b> ${nm(d.chair)}${c.aux && d.auxc ? ` &nbsp; <b>Consejero, sala auxiliar:</b> ${nm(d.auxc)}` : ''}</p><table>${b}${tr(T(m), 'Palabras de conclusión', nm(d.chair))}${tr(T(m + 3), 'Canción ' + h(d.songs?.[2]) + ' y oración', nm(d.pray2))}</table>`); }).join(''));
+  if (S.print === 'mid') body = sheet('Reunión de entre semana', '<div class="we mw">' + ws.map(w => {
+    if (!meets(w, 'mid')) return wk(w, wlabel(w), nomeet);
+    const d = W('mid', w), T = m => clock(c.midTime, m).replace(/^(\d+)/, x => x % 12 || 12), aux = c.aux, lb = (t, id) => nm(id) ? `<i>${t}</i> ${nm(id)}` : '', two = (a, b) => [nm(a), nm(b)].filter(Boolean).map(x => `<span>${x}</span>`).join(''); let m = 6, sec = '';
+    // hora | parte | sala auxiliar | auditorio principal ; sin nombre en la auxiliar, la parte (o el nombre, con big) ocupa las dos columnas
+    const row = (t, part, main, ax = '', k = '', big) => `<tr class="${k}"><td class="h">${t}</td><td ${ax || big ? '' : 'colspan="2"'}>${part}</td>${ax ? `<td class="sx">${ax}</td>` : ''}<td class="n" ${big && !ax ? 'colspan="2"' : ''}>${main}</td></tr>`, song = i => 'Canción ' + h(d.songs?.[i]);
+    let b = row(T(0), song(0), lb('Oración', d.pray1), '', '', 1) + row(T(5), 'Palabras de introducción <small>(1 min)</small>', lb('Presidente', d.chair), aux ? lb('Consejero', d.auxc) : '', '', 1);
+    d.parts.forEach((x, i) => { const s = PT[x.t][0], M = s === 'M', co = x.t === 'cbs' && isCO(w);
+      if (s !== sec) { sec = s; const v = s === 'V', y = M && aux; b += `<tr class="hd" style="--c:var(--${SECS[s][1]})"><td class="h">${v ? T(m) : ''}</td><td ${y ? '' : 'colspan="2"'}>${SECS[s][0]}</td>${y ? '<td class="sx">Sala auxiliar</td>' : ''}<td class="n">${v ? song(1) : y ? 'Auditorio principal' : ''}</td></tr>`; if (v) m += 5; }
+      b += row(T(m), `${i + 1}. ${co ? 'Discurso de servicio' : h(x.title || PT[x.t][1])} <small>(${h(x.min)} min)</small>`, co ? h(coName()) : x.t === 'cbs' ? [lb('Conductor', x.a), lb('Lector', x.b)].filter(Boolean).join('<br>') : two(x.a, x.b), aux ? two(x.a2, x.b2) : '', '', x.t === 'cbs' || M);
+      m += +x.min + (M || x.t === 'br' ? 1 : 0); });
+    b += row(T(m), 'Palabras de conclusión <small>(3 min)</small>', '', '', 'end') + row(T(Math.max(m + 3, 100)), song(2), lb('Oración', d.pray2), '', '', 1); // la canción final empieza 1 h 40 min después del inicio
+    return wk(w, dlong(mdate(w, 'mid')) + (d.reading ? ' · ' + d.reading : ''), `<table><colgroup><col style="width:52px"><col><col style="width:${aux ? 27 : 14}%"><col style="width:29%"></colgroup>${b}</table>`); }).join('') + '</div>');
   if (S.print === 'wkd') body = sheet('Reunión de fin de semana', '<div class="we">' + ws.map(w => { if (!meets(w, 'wkd')) return wk(w, wlabel(w), nomeet); const d = W('wkd', w), r = (a, b, k = '') => b ? `<tr class="${k}"><td style="width:36%">${a}</td><td><b>${b}</b></td></tr>` : ''; return wk(w, dlong(mdate(w, 'wkd')), `<table>${r('Presidente', nm(d.chair))}${r('Tema', h(d.title || D('talk', d.no)?.title), 'tm')}${r('Orador', isCO(w) ? h(c.co) : d.mode === 'v' ? h([d.vname, d.vcong].filter(Boolean).join(', ')) : nm(d.speaker), 'tm')}${r('Conductor de La Atalaya', nm(d.wtc))}${isCO(w) ? '' : r('Lector de La Atalaya', nm(d.wtr))}${r('Oración final', nm(d.pray2) || (isCO(w) ? h(coName()) : ''))}${hasHosp(w) ? r('Hospitalidad', hospG(w) ? h(gnames(d.hospg)) : nm(d.hosp)) : ''}${(d.out || []).map(o => { const x = [o.no ? 'bosq. ' + o.no : '', [noDay(o) ? '' : DIAS[o.day], o.time].filter(Boolean).join(', ')].filter(Boolean).join(' | '); return r('Sale a Cong. ' + h(o.cong), `<span class="od"><span>${nm(o.who)}</span>${x ? `<small>(${h(x)})</small>` : ''}</span>`, 'sa'); }).join('')}</table>`); }).join('') + '</div>');
   if (S.print === 'dut') body = sheet('Tareas en las reuniones', `<table><thead><tr><th>Fecha</th>${c.duties.map(t => `<th>${h(t.name)}</th>`).join('')}</tr></thead><tbody>${ws.flatMap(w => (c.dutyWeek ? ['w'] : ['mid', 'wkd']).filter(m => m === 'w' || meets(w, m)).map(m => `<tr style="break-inside:avoid"><td><b>${m === 'w' ? h(wlabel(w)) : h(DIAS[(pd(mdate(w, m)).getUTCDay() + 6) % 7].slice(0, 3)) + ' ' + dm(mdate(w, m))}</b></td>${c.duties.map(t => `<td>${[...Array(t.n)].map((_, i) => nm(W('dut', w)[m]?.[t.id + i])).filter(Boolean).join('<br>')}</td>`).join('')}</tr>`)).join('')}</tbody></table>`);
   if (S.print === 'svc') body = sheet('Salidas al servicio', ws.map(w => wk(w, wlabel(w), `<table>${[...W('svc', w).items].sort((a, b) => a.day - b.day || a.time.localeCompare(b.time)).map(i => `<tr><td style="width:34%">${h(DIAS[i.day])} ${dm(add(w, +i.day))}, ${h(i.time)}</td><td>${h(i.place)}</td><td class="n">${nm(i.cond)}</td></tr>`).join('')}</table>`)).join(''));

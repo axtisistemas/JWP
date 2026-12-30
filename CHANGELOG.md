@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.5.1 (29 dic 2026)
+**Cambios**
+- Nuevo formato impreso de entre semana, a juego con el de fin de semana: hora, parte, sala auxiliar y auditorio principal; estudiante y ayudante en renglones separados. Caben dos semanas por hoja carta.
+
+**Correcciones**
+- Al pegar el programa se reconocen «¿Qué dirías?» y «Estudio bíblico de congregación».
+
 ## 0.5.0 (29 dic 2026)
 **Nuevo**
 - Asignaciones de estudiantes en el formulario S-89, 4 por hoja carta: nombre, ayudante, fecha, número de intervención y sala. El administrador carga el PDF del formulario una sola vez en Imprimir → Asignaciones S-89.
