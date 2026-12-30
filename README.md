@@ -40,6 +40,8 @@ python3 tools/version.py 0.2.0   # cambia la versión en todos los archivos
 # agrega los cambios a CHANGELOG.md y súbelo a GitHub
 ```
 
+Numeración: `0.2.1` → `0.2.2` para correcciones y ajustes pequeños; `0.2.x` → `0.3.0` para funciones nuevas; `1.0.0` cuando la congregación ya la use en forma y, después, solo para cambios grandes.
+
 En **Ajustes → Actualizaciones** se elige si se instala sola o pregunta. Antes de instalar respalda los archivos y se puede regresar a la versión anterior.
 
 ## Privacidad

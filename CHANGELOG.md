@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.2.1 (29 dic 2026)
+**Cambios**
+- La hospitalidad también aparece cuando el orador es de la congregación. Se puede desactivar en Ajustes → Congregación.
+
 ## 0.2.0 (29 dic 2026)
 **Nuevo**
 - Hospitalidad por personas o por grupos de predicación, según se elija en Ajustes → Congregación.
