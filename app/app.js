@@ -3,7 +3,7 @@
 //  JW Programas — interfaz
 //  Datos: S.srv = lo confirmado por el servidor; S.docs = eso + cambios pendientes de guardar.
 // ============================================================
-const APP_V = '0.2.1';
+const APP_V = '0.2.2';
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -205,6 +205,13 @@ function assign(list, msg) { // list: [{kind,id,path,pid}]
   mut(list.map(a => ({ kind: a.kind, id: a.id, fn: d => setP(d, a.path, a.pid) })));
   if (msg) toast(msg, 'Deshacer', () => assign(prev));
 }
+// Grupos ordenados: primero el que lleva más tiempo sin esa asignación (mismo orden en la lista y en Completar)
+function rankGroups(kind, path, w, picks = []) {
+  const near = {}, see = (k, L) => { if (k !== w) for (const g of L || []) { const d = days(k, w); if (near[g] === undefined || Math.abs(d) < Math.abs(near[g])) near[g] = d; } };
+  for (const [k, d] of Object.entries(S.docs[kind] || {})) see(k, d[path]);
+  for (const p of picks) if (p.kind === kind && p.path === path) see(p.id, p.pid);
+  return all('grp').map(g => ({ g, d: near[g.id] ?? null })).sort((a, b) => (b.d === null ? 1e9 : Math.abs(b.d)) - (a.d === null ? 1e9 : Math.abs(a.d)) || cmp(a.g.name, b.g.name));
+}
 function autofill(weeks, kinds) {
   const ix = buildIndex(), picks = []; let empty = 0, noprog = 0;
   for (const w of weeks) {
@@ -221,11 +228,7 @@ function autofill(weeks, kinds) {
       if (!best) { empty++; continue; }
       s.pid = best.p.id; got[s.path] = s.pid; note(ix, s); picks.push({ kind: s.kind, id: s.id, path: s.path, pid: s.pid });
     }
-    const turn = (kind, path) => { // siguiente grupo en turno: el que lleva más tiempo sin tocarle
-      const last = {}; for (const [k, d] of Object.entries(S.docs[kind] || {})) for (const g of d[path] || []) if (k < w && k > (last[g] || '')) last[g] = k;
-      for (const p of picks) if (p.kind === kind && p.path === path && p.id < w) last[p.pid[0]] = p.id;
-      const g = all('grp').sort((a, b) => (last[a.id] || '').localeCompare(last[b.id] || '') || cmp(a.name, b.name))[0]; if (g) picks.push({ kind, id: w, path, pid: [g.id] });
-    };
+    const turn = (kind, path) => { const x = rankGroups(kind, path, w, picks)[0]; if (x) picks.push({ kind, id: w, path, pid: [x.g.id] }); };
     if (kinds.includes('cln') && can('cln') && !W('cln', w).g?.length) turn('cln', 'g');
     if (kinds.includes('wkd') && can('wkd') && meets(w, 'wkd') && hasHosp(w) && hospG(w) && !W('wkd', w).hospg?.length) turn('wkd', 'hospg');
   }
@@ -530,7 +533,11 @@ const A = {
   },
   tpick(e) { const f = $('#fw'); f.no.value = e.no; f.title.value = D('talk', e.no).title; $('#topts').innerHTML = ''; talkMsg(); f.title.focus(); },
   tcust(e, el) { const on = !isCust(), f = $('#fw'); el.setAttribute('aria-pressed', on); $('#topts').innerHTML = ''; if (!on && !(D('talk', f.no.value) && norm(D('talk', f.no.value).title) === norm(f.title.value))) { f.no.value = ''; f.title.value = ''; } talkMsg(); f.title.focus(); },
-  hospg() { grpPick('Hospitalidad', 'hospg', W('wkd', S.week).hospg); },
+  hospg() {
+    const on = W('wkd', S.week).hospg || [], R = rankGroups('wkd', 'hospg', S.week);
+    panel('Hospitalidad', dlong(mdate(S.week, 'wkd')), R.map(({ g, d }) => `<button class="cand ${on.includes(g.id) ? 'on' : ''}" data-a="gpick" data-id="${h(g.id)}"><b>${h(g.name)}</b><span class="ago">${ago(d)}</span></button>`).join('') || '<p class="empty">Primero da de alta los grupos en Ajustes.</p>', on.length ? `<button class="btn d" data-a="gpick" data-id="">Quitar</button>` : '');
+  },
+  gpick(e) { close(); assign([{ kind: 'wkd', id: S.week, path: 'hospg', pid: e.id ? [e.id] : '' }], e.id ? `${D('grp', e.id).name}: Hospitalidad` : 'Asignación quitada'); },
   svc() { panel('Salidas al servicio', wlabel(S.week, true), `<form data-f="svc" id="fs"><div class="edit" id="svcs">${W('svc', S.week).items.map(svcRow).join('')}</div><button type="button" class="btn s" data-a="addsvc">Agregar salida</button></form>`, '<button class="btn p" form="fs">Guardar</button>'); },
   clng() { grpPick('Limpieza del Salón', 'clng', W('cln', S.week).g); },
   task() { panel('Trabajos de mantenimiento', wlabel(S.week, true), `<form data-f="task" id="ft"><div class="edit" id="tasks">${W('cln', S.week).tasks.map(taskRow).join('')}</div><button type="button" class="btn s" data-a="addtask">Agregar otro</button></form>`, '<button class="btn p" form="ft">Guardar</button>'); A.addtask(); }, addtask() { addTo('#tasks', taskRow({ id: uid(), title: '' })); },
@@ -553,7 +560,6 @@ const F = {
   mid(f) { const w = S.week, L = rows('#parts', (g, e) => ({ id: e.dataset.id, t: g('t').value, title: g('title').value.trim(), min: +g('min').value || 5, note: g('note').value.trim(), solo: g('solo').checked })), so = [f.s0.value, f.s1.value, f.s2.value], rd = f.reading.value.trim(); close();
     const O = { T: 0, M: 1, V: 2 }; L.sort((a, b) => O[PT[a.t][0]] - O[PT[b.t][0]]);
     mut([{ kind: 'mid', id: w, fn: d => ({ ...d, songs: so, reading: rd, parts: L.map(x => ({ ...keep(d.parts, x.id), ...x })) }) }]); toast('Programa guardado'); },
-  hospg(f) { const g = $$('[name=g]:checked', f).map(x => x.value), w = S.week; close(); mut([{ kind: 'wkd', id: w, fn: d => ({ ...d, hospg: g }) }]); },
   wkd(f) {
     if (!isCust()) { const t = f.title.value.trim(), no = f.no.value || (t && talkOf(t)) || ''; if ((no || t) && !(D('talk', no) && norm(D('talk', no).title) === norm(t))) { toast('Elige el tema de la lista o usa Personalizado.'); return f.title.focus(); } f.no.value = no; }
     const w = S.week, v = Object.fromEntries(['no', 'title', 'vname', 'vcong', 'vtel'].map(k => [k, f[k].value.trim()])); v.mode = f.mode.value; const o = rows('#outs', (g, e) => ({ id: e.dataset.id, cong: g('cong').value.trim(), day: +g('day').value, time: g('time').value, no: g('ono').value })); close();

@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.2.2 (29 dic 2026)
+**Cambios**
+- Al asignar la hospitalidad por grupos se elige un solo grupo de una lista, ordenada por el que lleva más tiempo sin atenderla. «Completar» sigue ese mismo orden.
+
 ## 0.2.1 (29 dic 2026)
 **Cambios**
 - La hospitalidad también aparece cuando el orador es de la congregación. Se puede desactivar en Ajustes → Congregación.
