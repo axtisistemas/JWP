@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.4.1 (29 dic 2026)
+**Cambios**
+- Las pausas de bosquejos tienen fecha «Desde» y «Hasta». Solo se bloquea en esas fechas y se puede programar una pausa futura.
+
 ## 0.4.0 (29 dic 2026)
 **Nuevo**
 - Control de bosquejos: cada uno puede estar disponible, pausado (con fecha opcional) o cancelado, e indicar la versión revisada que debe usarse, con carta o formulario, notas e historial de cambios.

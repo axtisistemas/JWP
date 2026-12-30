@@ -3,7 +3,7 @@
 //  JW Programas — interfaz
 //  Datos: S.srv = lo confirmado por el servidor; S.docs = eso + cambios pendientes de guardar.
 // ============================================================
-const APP_V = '0.4.0';
+const APP_V = '0.4.1';
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -128,7 +128,8 @@ const coName = () => cfg().co || 'Superintendente de circuito';
 const outDate = (w, o) => o.day === undefined || o.day === '' ? mdate(w, 'wkd') : add(w, +o.day);
 // Datos que faltan para dar por completo un discurso (el teléfono es opcional)
 const TST = { '': 'Disponible', pau: 'Pausado', can: 'Cancelado' };
-const talkOff = (no, date) => { const t = D('talk', no); return !t?.st || (t.st === 'pau' && t.until && date > t.until) ? '' : TST[t.st].toLowerCase(); }; // una pausa con fecha termina sola
+const talkOff = (no, date) => { const t = D('talk', no); return !t?.st || (t.st === 'pau' && ((t.until && date > t.until) || (t.from && date < t.from))) ? '' : TST[t.st].toLowerCase(); }; // la pausa solo cuenta entre sus fechas
+const dy = d => dm(d) + ' ' + d.slice(0, 4), prange = t => t.from && t.until ? `del ${dy(t.from)} al ${dy(t.until)}` : t.from ? 'desde el ' + dy(t.from) : t.until ? 'hasta el ' + dy(t.until) : '';
 const talkFix = (no, date) => { const x = no && date >= monday(today()) && talkOff(no, date); return x && `cambiar el bosquejo ${no} (${x})`; };
 const talkRev = no => D('talk', no)?.rev ? 'usar la versión revisada ' + D('talk', no).rev : '';
 const talkMiss = (d, w) => [d.mode === 'v' && !d.vname && 'nombre del visitante', d.mode === 'v' && !d.vcong && 'congregación', !d.no && !d.title && 'bosquejo', talkFix(d.no, mdate(w, 'wkd'))].filter(Boolean);
@@ -393,7 +394,7 @@ const isCust = () => $('#tcu').getAttribute('aria-pressed') === 'true';
 function talkMsg() { // ayuda debajo de número y tema
   const f = $('#fw'), no = f.no.value, t = f.title.value.trim(), cu = isCust(); f.title.placeholder = cu ? 'Escribe el tema' : 'Escribe para buscar en tu lista';
   const off = no && talkOff(no, mdate(S.week, 'wkd')), x = D('talk', no) || {}; $('#tlast').style.color = off ? 'var(--bad)' : '';
-  $('#tlast').textContent = off ? `El bosquejo ${no} está ${off}${x.ref ? ', ' + x.ref : ''}. ${x.note || ''} Elige otro.`.replace(/\s+/g, ' ') : cu ? 'Personalizado: escribe el tema libremente; el número es opcional.' : !Object.keys(S.docs.talk || {}).length ? 'Tu lista de temas está vacía. Agrégala en Discursos o usa Personalizado.' : no && !D('talk', no) ? 'Ese número no está en tu lista. Usa Personalizado para capturarlo.' : no ? [talkRev(no) && talkRev(no)[0].toUpperCase() + talkRev(no).slice(1) + '.', talkLast(no)].filter(Boolean).join(' ') : t ? 'Elige un tema de la lista.' : '';
+  $('#tlast').textContent = off ? `El bosquejo ${no} está ${off}${x.st === 'pau' && prange(x) ? ' ' + prange(x) : ''}${x.ref ? ', ' + x.ref : ''}. ${x.note || ''} Elige otro.`.replace(/\s+/g, ' ') : cu ? 'Personalizado: escribe el tema libremente; el número es opcional.' : !Object.keys(S.docs.talk || {}).length ? 'Tu lista de temas está vacía. Agrégala en Discursos o usa Personalizado.' : no && !D('talk', no) ? 'Ese número no está en tu lista. Usa Personalizado para capturarlo.' : no ? [talkRev(no) && talkRev(no)[0].toUpperCase() + talkRev(no).slice(1) + '.', talkLast(no)].filter(Boolean).join(' ') : t ? 'Elige un tema de la lista.' : '';
 }
 function talkOpts(q) {
   const T = talkDates(), n = norm(q).split(/\s+/).filter(Boolean), dt = mdate(S.week, 'wkd'), F = n.length ? Object.entries(S.docs.talk || {}).filter(([, d]) => n.every(w => norm(d.title).includes(w))).sort((a, b) => a[0] - b[0]) : [], L = F.filter(([no]) => !talkOff(no, dt)), X = F.filter(([no]) => talkOff(no, dt));
@@ -479,19 +480,19 @@ function talkPanel(no) {
   const info = (log ? `<div><b>Historial de cambios</b>${log}</div>` : '') + `<div><b>Fechas en que se ha presentado aquí</b>${D_.map(w => `<div class="lg"><b>${tday(w)}</b><span>${h(D('wkd', w).mode === 'v' ? [D('wkd', w).vname, D('wkd', w).vcong].filter(Boolean).join(', ') : D('wkd', w).speaker ? pname(D('wkd', w).speaker) : 'Sin orador')}${w >= now ? ' <span class="tag">Programado</span>' : ''}</span></div>`).join('') || '<p class="mute sm">Sin registro.</p>'}</div>`;
   panel('Bosquejo ' + no, ed ? '' : t.title, ed ? `<form data-f="talk" id="ftk" data-no="${h(no)}" class="stack">${fld('Tema', 'title', t.title)}
     <fieldset><legend>Estado</legend>${[['', 'Disponible'], ['pau', 'Pausado: no usar por ahora'], ['can', 'Cancelado: ya no se presenta']].map(([v, n]) => `<label class="c"><input type="radio" name="st" value="${v}" ${(t.st || '') === v ? 'checked' : ''}>${n}</label>`).join('')}</fieldset>
-    <div id="tun" ${t.st === 'pau' ? '' : 'hidden'}>${fld('Pausado hasta (si se sabe; ese día incluido)', 'until', t.until, 'date')}</div>
+    <div id="tun" ${t.st === 'pau' ? '' : 'hidden'}><div class="grid2">${fld('Desde', 'from', t.from, 'date')}${fld('Hasta', 'until', t.until, 'date')}</div><p class="mute sm" style="margin-top:6px">Los dos días cuentan como pausados. Si no sabes cuándo termina, deja vacío «Hasta».</p></div>
     <div class="grid2">${fld('Versión revisada', 'rev', t.rev, 'text', 'placeholder="Ej.: 5/26"')}${fld('Carta o formulario', 'ref', t.ref, 'text', 'placeholder="Ej.: S-147 26.05"')}</div>
-    <label class="f"><span>Notas o motivo</span><textarea name="note" style="min-height:90px" placeholder="Por qué se pausó, canceló o actualizó">${h(t.note || '')}</textarea></label></form><div class="stack" style="margin-top:20px">${info}</div>` : `<div class="stack"><p>${TST[t.st || '']}${t.rev ? ', ' + h(talkRev(no)) : ''}. ${h([t.ref, t.note].filter(Boolean).join(' · '))}</p>${info}</div>`, ed ? `<button class="btn p" form="ftk">Guardar</button>${D('talk', no) ? `<button class="btn d" data-a="talkdel" data-no="${h(no)}">Quitar de la lista</button>` : ''}` : '');
+    <label class="f"><span>Notas o motivo</span><textarea name="note" style="min-height:90px" placeholder="Por qué se pausó, canceló o actualizó">${h(t.note || '')}</textarea></label></form><div class="stack" style="margin-top:20px">${info}</div>` : `<div class="stack"><p>${TST[t.st || '']}${t.st === 'pau' ? ' ' + prange(t) : ''}${t.rev ? ', ' + h(talkRev(no)) : ''}. ${h([t.ref, t.note].filter(Boolean).join(' · '))}</p>${info}</div>`, ed ? `<button class="btn p" form="ftk">Guardar</button>${D('talk', no) ? `<button class="btn d" data-a="talkdel" data-no="${h(no)}">Quitar de la lista</button>` : ''}` : '');
 }
 // Cambia un bosquejo, anota el cambio en su historial y, si cambió el tema, lo actualiza en lo ya programado
 function talkSave(no, v) {
-  const o = D('talk', no) || {}, C = [], now = monday(today()), n = { ...o, ...v }; if (n.st !== 'pau') n.until = '';
+  const o = D('talk', no) || {}, C = [], now = monday(today()), n = { ...o, ...v }; if (n.st !== 'pau') n.from = n.until = '';
   if (o.title && n.title !== o.title) C.push(`Tema: antes «${o.title}»`);
-  if ((n.st || '') !== (o.st || '') || (n.until || '') !== (o.until || '')) C.push(TST[n.st || ''] + (n.until ? ' hasta el ' + dm(n.until) + ' ' + n.until.slice(0, 4) : ''));
+  if ((n.st || '') !== (o.st || '') || (n.until || '') !== (o.until || '') || (n.from || '') !== (o.from || '')) C.push((TST[n.st || ''] + ' ' + (n.st === 'pau' ? prange(n) : '')).trim());
   if ((n.rev || '') !== (o.rev || '')) C.push(n.rev ? 'Versión revisada ' + n.rev : 'Sin versión revisada');
   if ((n.ref || '') !== (o.ref || '') && n.ref) C.push(n.ref); if ((n.note || '') !== (o.note || '') && n.note) C.push(n.note);
   const e = C.length && (Object.keys(o).length || n.st || n.rev) ? { at: today(), t: C.join(' · '), by: S.user.name } : null;
-  const it = [{ kind: 'talk', id: no, fn: d => ({ ...d, ...v, until: n.until || '', log: e ? [...(d.log || []), e].slice(-40) : d.log || [] }) }];
+  const it = [{ kind: 'talk', id: no, fn: d => ({ ...d, ...v, from: n.from || '', until: n.until || '', log: e ? [...(d.log || []), e].slice(-40) : d.log || [] }) }];
   if (o.title && n.title && n.title !== o.title) for (const [w, d] of Object.entries(S.docs.wkd || {})) if (w >= now && d.no === no && norm(d.title) === norm(o.title)) it.push({ kind: 'wkd', id: w, fn: x => ({ ...x, title: n.title }) });
   return it;
 }
@@ -506,14 +507,14 @@ function pendTalks() { // desde esta semana, discursos ya empezados a los que le
 V.discursos = () => {
   const PL = pendTalks(), pl = PL.length ? `<section style="margin-bottom:22px"><h2 style="font-size:19px;margin-bottom:8px">Pendientes de completar (${PL.length})</h2><div class="list">${PL.map(x => `<button class="it" data-a="gotalk" data-w="${x.w}" style="flex-wrap:wrap"><b style="width:64px">${dm(mdate(x.w, 'wkd'))}</b><span class="grow" style="flex-basis:180px">${h(x.t)}</span><span class="tag w" style="white-space:normal">Falta: ${h(x.L.join(', '))}</span></button>`).join('')}</div></section>` : '';
   const T = talkDates(), t = S.docs.talk || {}, ks = [...new Set([...Object.keys(t), ...Object.keys(T)])], q = norm(S.q), now = today(), st = no => talkOff(no, now) ? t[no].st : '', ed = can('wkd');
-  const all_ = ks.map(no => ({ no, title: t[no]?.title || '', s: st(no), rev: t[no]?.rev, until: t[no]?.until, ref: t[no]?.ref, note: t[no]?.note, last: (T[no] || []).filter(w => mdate(w, 'wkd') <= now).pop(), next: (T[no] || []).find(w => mdate(w, 'wkd') > now) }));
-  const FT = { '': 'Todos', ok: 'Disponibles', pau: 'Pausados', can: 'Cancelados', rev: 'Versión revisada' }, fits = (x, k) => !k || (k === 'ok' ? !x.s : k === 'rev' ? !!x.rev : x.s === k), k = S.tf || '';
+  const all_ = ks.map(no => ({ no, title: t[no]?.title || '', s: st(no), rev: t[no]?.rev, p: t[no]?.st === 'pau' && !(t[no].until && t[no].until < now) ? t[no] : null, ref: t[no]?.ref, note: t[no]?.note, last: (T[no] || []).filter(w => mdate(w, 'wkd') <= now).pop(), next: (T[no] || []).find(w => mdate(w, 'wkd') > now) }));
+  const FT = { '': 'Todos', ok: 'Disponibles', pau: 'Pausados', can: 'Cancelados', rev: 'Versión revisada' }, fits = (x, k) => !k || (k === 'ok' ? !x.s : k === 'rev' ? !!x.rev : k === 'pau' ? !!x.p : x.s === k), k = S.tf || '';
   const L = all_.filter(x => fits(x, k) && (!q || x.no === q || norm([x.title, x.ref, x.note].join(' ')).includes(q))).sort((a, b) => S.filt === 'num' ? a.no - b.no : (a.s ? 1 : 0) - (b.s ? 1 : 0) || (a.next ? 1 : 0) - (b.next ? 1 : 0) || (a.last || '').localeCompare(b.last || '') || a.no - b.no);
   const old = ed ? Object.entries(t).filter(([, d]) => NOUSAR.test(d.title)) : [];
   return `<div class="head"><h1 class="grow">Discursos públicos</h1>${ed ? '<button class="btn p" data-a="talks">Agregar temas</button>' : ''}</div>${old.length ? `<div class="box"><h2>${old.length === 1 ? 'Un bosquejo tiene' : old.length + ' bosquejos tienen'} «No usar» en el nombre</h2><p>Conviértelos a Pausado para que ya no se ofrezcan al programar. Se quita ese texto del nombre; después puedes abrir cada uno y anotar el motivo.</p><button class="btn p" data-a="tconv">Convertir a pausados</button></div>` : ''}${pl}
     <div class="tabs">${Object.entries(FT).map(([a, n]) => `<button class="${a === k ? 'on' : ''}" data-a="tf" data-v="${a}">${n} <span class="cnt z">${all_.filter(x => fits(x, a)).length}</span></button>`).join('')}</div>
     <div class="grid2" style="margin-bottom:14px"><input type="search" data-i="pers" value="${h(S.q)}" placeholder="Buscar por número, tema o carta" aria-label="Buscar discurso"><select data-c="filt" aria-label="Orden">${opts({ todos: 'Primero los que llevan más tiempo', num: 'Por número' }, S.filt)}</select></div>`
-    + (L.length ? `<div class="list">${L.map(x => `<button class="it" data-a="talk" data-no="${h(x.no)}" data-k="t${h(x.no)}" style="flex-wrap:wrap"><b style="width:40px">${h(x.no)}</b><span class="grow" style="flex-basis:200px"><span ${x.s ? 'class="mute"' : ''}>${h(x.title || 'Sin tema capturado')}</span>${x.ref || x.note ? `<small>${h([x.ref, x.note].filter(Boolean).join(' · '))}</small>` : ''}</span>${x.s ? `<span class="tag ${x.s === 'can' ? 'b' : 'w'}">${TST[x.s]}${x.s === 'pau' && x.until ? ' hasta ' + dm(x.until) + ' ' + x.until.slice(0, 4) : ''}</span>` : ''}${x.rev ? `<span class="tag">Revisado ${h(x.rev)}</span>` : ''}${x.next ? `<span class="tag">Programado ${dm(mdate(x.next, 'wkd'))}</span>` : ''}<span class="mute sm">${x.last ? 'Último: ' + tday(x.last) : 'Sin registro'}</span></button>`).join('')}</div>` : `<div class="box"><h2>${ks.length ? 'Ninguno coincide' : 'Sin discursos'}</h2><p>${ks.length ? 'Prueba con otra búsqueda o pestaña.' : 'Agrega tu lista de temas, uno por renglón con su número. Así, al programar basta con escribir el número y verás cuándo se presentó por última vez.'}</p></div>`);
+    + (L.length ? `<div class="list">${L.map(x => `<button class="it" data-a="talk" data-no="${h(x.no)}" data-k="t${h(x.no)}" style="flex-wrap:wrap"><b style="width:40px">${h(x.no)}</b><span class="grow" style="flex-basis:200px"><span ${x.s ? 'class="mute"' : ''}>${h(x.title || 'Sin tema capturado')}</span>${x.ref || x.note ? `<small>${h([x.ref, x.note].filter(Boolean).join(' · '))}</small>` : ''}</span>${x.s === 'can' ? '<span class="tag b">Cancelado</span>' : x.p ? `<span class="tag w">${x.s ? 'Pausado' : 'Se pausa'} ${prange(x.p)}</span>` : ''}${x.rev ? `<span class="tag">Revisado ${h(x.rev)}</span>` : ''}${x.next ? `<span class="tag">Programado ${dm(mdate(x.next, 'wkd'))}</span>` : ''}<span class="mute sm">${x.last ? 'Último: ' + tday(x.last) : 'Sin registro'}</span></button>`).join('')}</div>` : `<div class="box"><h2>${ks.length ? 'Ninguno coincide' : 'Sin discursos'}</h2><p>${ks.length ? 'Prueba con otra búsqueda o pestaña.' : 'Agrega tu lista de temas, uno por renglón con su número. Así, al programar basta con escribir el número y verás cuándo se presentó por última vez.'}</p></div>`);
 };
 
 // ---------- Vista: imprimir ----------
@@ -574,7 +575,7 @@ const A = {
   pk(e) { S.pk = e.v; render(); }, pfix(e) { S.week = e.w; const s = e.t === 'slot' && slots(e.w).find(s => s.kind + '|' + s.path === e.p); s ? picker(s) : A[e.t]?.({}); },
   async pcopy(e) { const L = pendRange().filter(g => !S.pk || g.kind === S.pk); try { await navigator.clipboard.writeText('Pendientes de completar\n\n' + pendText(e.i === 'all' ? L : [L[+e.i]])); toast('Lista copiada'); } catch { toast('El navegador no permitió copiar'); } },
   tf(e) { S.tf = e.v; render(); }, talk(e) { talkPanel(e.no); }, talkdel(e) { ask('Quitar bosquejo ' + e.no, 'Se quita de tu lista junto con sus notas e historial. Si solo ya no se debe usar, es mejor marcarlo como Cancelado.', 'Quitar', () => mut([{ kind: 'talk', id: e.no, fn: () => null }])); },
-  tconv() { const L = Object.entries(S.docs.talk || {}).filter(([, d]) => NOUSAR.test(d.title)); mut(L.flatMap(([no, d]) => talkSave(no, { title: d.title.replace(NOUSAR, ' ').trim(), st: d.st || 'pau' }))); toast(`${L.length} bosquejos pausados`); },
+  tconv() { const L = Object.entries(S.docs.talk || {}).filter(([, d]) => NOUSAR.test(d.title)); mut(L.flatMap(([no, d]) => talkSave(no, { title: d.title.replace(NOUSAR, ' ').trim(), st: d.st || 'pau', ...(d.st ? {} : { from: today() }) }))); toast(`${L.length} bosquejos pausados`); },
   gotalk(e) { S.view = 'semana'; S.week = e.w; S.q = ''; S.filt = 'todos'; render(); scrollTo(0, 0); if (can('wkd')) wkdPanel(); },
   mid: midPanel, wkd: wkdPanel, rm(e, el) { el.closest('.edit>div').remove(); }, up(e, el) { const r = el.closest('.edit>div'); r.previousElementSibling?.before(r); el.focus(); },
   addpart() { addTo('#parts', partRow({ id: uid(), t: 'liv', title: '', min: 15 })); }, addout() { addTo('#outs', outRow({ id: uid() })); }, addaway() { addTo('#aways', awayRow({})); }, addduty() { addTo('#duties', dutyRow({ id: 't' + uid(), n: 1 })); }, addsvc() { addTo('#svcs', svcRow({ id: 's' + uid(), day: 5, time: '09:30', place: '' })); }, addgrp() { addTo('#grps', grpRow({ id: 'g' + uid(), name: '' })); },
@@ -625,7 +626,9 @@ const F = {
   grps() { const L = rows('#grps', (g, e) => ({ id: e.dataset.id, name: g('name').value.trim() })).filter(x => x.name), ids = L.map(x => x.id), it = [...L.filter(x => D('grp', x.id)?.name !== x.name).map(x => ({ kind: 'grp', id: x.id, fn: d => ({ ...d, name: x.name }) })), ...all('grp').filter(g => !ids.includes(g.id)).map(g => ({ kind: 'grp', id: g.id, fn: () => null }))]; if (it.length) mut(it); toast('Grupos guardados'); },
   cfg(f) { const v = { cong: f.cong.value.trim(), co: f.co.value.trim(), midDay: +f.midDay.value, midTime: f.midTime.value || '19:30', wkdDay: +f.wkdDay.value, wkdTime: f.wkdTime.value || '10:00', aux: f.aux.checked, hospBy: f.hospBy.value, hospLocal: f.hospLocal.checked, dutyWeek: f.dutyWeek.checked, tasks: f.tasks.value.split('\n').map(x => x.trim()).filter(Boolean), svc: svcRead(), duties: rows('#duties', (g, e) => ({ id: e.dataset.id, name: g('name').value.trim(), n: Math.min(8, Math.max(1, +g('n').value || 1)) })).filter(x => x.name) }; mut([{ kind: 'cfg', id: 'main', fn: d => ({ ...d, ...v }) }]); toast('Ajustes guardados'); },
   talk(f) {
-    const no = f.dataset.no, v = Object.fromEntries(['title', 'rev', 'ref', 'note', 'until'].map(k => [k, f[k].value.trim()])); v.st = f.st.value; const it = talkSave(no, v); close(); mut(it);
+    const no = f.dataset.no, v = Object.fromEntries(['title', 'rev', 'ref', 'note', 'from', 'until'].map(k => [k, f[k].value.trim()])); v.st = f.st.value;
+    if (v.st === 'pau' && v.from && v.until && v.until < v.from) { toast('«Hasta» no puede ser antes que «Desde».'); return f.until.focus(); }
+    const it = talkSave(no, v); close(); mut(it);
     const n = v.st ? Object.entries(S.docs.wkd || {}).reduce((a, [w, d]) => a + (d.no === no && talkFix(no, mdate(w, 'wkd')) ? 1 : 0) + (d.out || []).filter(o => o.no === no && talkFix(no, outDate(w, o))).length, 0) : 0;
     toast(n ? `Guardado. Ya estaba programado en ${n} ${n === 1 ? 'fecha' : 'fechas'}; quedó en Pendientes para cambiarlo.` : it.length > 1 ? 'Guardado. También se actualizó el tema en lo ya programado.' : 'Bosquejo guardado');
   },
@@ -653,7 +656,7 @@ document.addEventListener('input', e => {
   if (t.dataset.i === 'talkt' && !isCust()) { t.form.no.value = ''; talkOpts(t.value); talkMsg(); }
 });
 document.addEventListener('change', async e => {
-  const t = e.target, c = t.dataset.c; if (t.name === 'st' && $('#tun')) $('#tun').hidden = t.value !== 'pau'; if (t.name === 'mode' && $('#vis')) $('#vis').hidden = t.value !== 'v';
+  const t = e.target, c = t.dataset.c; if (t.name === 'st' && $('#tun')) { $('#tun').hidden = t.value !== 'pau'; if (t.value === 'pau' && !t.form.from.value && !t.form.until.value) t.form.from.value = today(); } if (t.name === 'mode' && $('#vis')) $('#vis').hidden = t.value !== 'v';
   if (t.name === 't' && t.closest('#parts')) { const r = t.closest('.edit>div'), ti = $('[name=title]', r); if (!ti.value || Object.values(PT).some(p => p[1] === ti.value)) ti.value = PT[t.value][1]; $('[name=min]', r).value = PT[t.value][2]; }
   if (c === 'pall') { P.all = t.checked; plist(); } if (c === 'pf' && t.value) { S.pf = t.value; if (S.pt < S.pf) S.pt = add(S.pf, 27); render(); } if (c === 'pt' && t.value) { S.pt = t.value; if (S.pt < S.pf) S.pf = S.pt; if (days(S.pf, S.pt) > 366) { S.pt = add(S.pf, 366); toast('Se muestra un año como máximo'); } render(); } if (c === 'filt') { S.filt = t.value; render(); } if (c === 'nweeks') { S.nweeks = t.value; render(); } if (c === 'pfrom' && t.value) { S.week = monday(t.value); render(); }
   if (c === 'task') { const id = t.dataset.id, v = t.checked; mut([{ kind: 'cln', id: S.week, fn: d => { const x = d.tasks.find(x => x.id === id); if (x) x.done = v; return d; } }]); }
